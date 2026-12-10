@@ -351,6 +351,7 @@ export function createApp(db: DB, config: Config): { server: Server; rooms: Room
     res.writeHead(200, {
       'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
       'Cache-Control': pathname.startsWith('/assets/') && info?.isFile() ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ...(pathname === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {}),
       ...SECURITY_HEADERS,
     });
     res.end(body);

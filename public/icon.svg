@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="64" fill="#000"/>
+  <rect x="40" y="40" width="432" height="432" rx="36" fill="#030a05" stroke="#1f9944" stroke-width="12"/>
+  <path d="M120 180 L220 256 L120 332" fill="none" stroke="#33ff66" stroke-width="36" stroke-linecap="square"/>
+  <rect x="250" y="310" width="140" height="34" fill="#33ff66"/>
+  <text x="256" y="128" text-anchor="middle" font-family="monospace" font-size="44" font-weight="bold" fill="#1f9944" letter-spacing="6">GENESIS</text>
+</svg>

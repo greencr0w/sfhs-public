@@ -49,7 +49,7 @@ main { flex: 1; min-height: 0; }
 .toolbar__label { color: var(--green-dim); }
 .split { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr minmax(300px, 380px); }
 /* Phones and narrow windows: the page scrolls, the map gets a fixed height and the panel sits below it. */
-@media (max-width: 800px) {
+@media (max-width: 900px) {
   .app, html, body, #root { height: auto; min-height: 100%; }
   .topbar { flex-wrap: wrap; gap: 0.3rem 0.8rem; padding: 0.3rem 0.6rem; }
   .brand { font-size: 1.3rem; }
@@ -237,3 +237,14 @@ details.panel summary { cursor: pointer; font-family: var(--mono); font-size: 1.
 .coach p { margin: 0.4rem 0; color: #bff5ff; }
 .coach .row { display: flex; align-items: center; gap: 0.5rem; }
 .templates { margin-top: 1.5rem; }
+
+/* Tablets and touch screens: bigger targets, shorter header. */
+@media (max-width: 1250px) {
+  .brand small { display: none; }
+}
+@media (pointer: coarse) {
+  .btn { padding: 0.35rem 0.8rem; min-height: 2.2rem; }
+  .react-flow__handle { width: 14px; height: 14px; }
+  .seg label { padding: 0.35rem 0; }
+  input, select, textarea { font-size: 16px; }
+}
