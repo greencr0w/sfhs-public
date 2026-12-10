@@ -10,15 +10,14 @@ services:
       - eghs-data:/data
     networks:
       - swag
-    # For a quick local test without SWAG, uncomment:
-    # ports:
-    #   - "8080:8080"
+    # For a quick local test without SWAG, see "Local test without SWAG" in deploy/README.md.
 
 volumes:
   eghs-data:
 
 networks:
   swag:
-    # The Docker network your SWAG container is on. Change the name to match (docker network ls).
+    # The Docker network your SWAG container is on (docker network ls).
+    # Put SWAG_NETWORK=<name> in a .env file next to this one; see deploy/README.md.
     external: true
     name: ${SWAG_NETWORK:-swag_default}

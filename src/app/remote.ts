@@ -29,7 +29,7 @@ export type RoomCommand =
   | { type: 'updateEncounter'; encounter: Encounter };
 
 export interface Remote {
-  status: 'connecting' | 'open' | 'reconnecting' | 'closed' | 'failed';
+  status: 'connecting' | 'open' | 'reconnecting' | 'closed' | 'failed' | 'missing';
   state: RoomState | null;
   error: string | null;
   ctl: Controller | null;
@@ -47,6 +47,10 @@ export function useRemote(code: string): Remote {
   useEffect(() => {
     let stopped = false;
     let attempt = 0;
+    let joined = false;
+    setState(null);
+    setError(null);
+    setStatus('connecting');
     let timer: ReturnType<typeof setTimeout> | undefined;
     const connect = () => {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -59,8 +63,17 @@ export function useRemote(code: string): Remote {
       };
       sock.onmessage = (ev) => {
         const msg = JSON.parse(String(ev.data)) as { t: string; message?: string } & RoomState;
-        if (msg.t === 'state') setState(msg);
-        else if (msg.t === 'error') setError(msg.message ?? 'Error');
+        if (msg.t === 'state') {
+          joined = true;
+          setError(null);
+          setState(msg);
+        } else if (msg.t === 'error' && !joined) {
+          // The join itself failed (usually a mistyped or closed room code): stop retrying.
+          stopped = true;
+          setError(msg.message ?? 'Error');
+          setStatus('missing');
+          sock.close();
+        } else if (msg.t === 'error') setError(msg.message ?? 'Error');
         else if (msg.t === 'closed') {
           stopped = true;
           setStatus('closed');

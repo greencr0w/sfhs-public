@@ -6,7 +6,7 @@
   "license": "CC-BY-SA-4.0",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.5"
   },
   "scripts": {
     "dev": "vite",
@@ -14,9 +14,9 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "start": "node server/dist/server.mjs",
+    "start": "node --disable-warning=ExperimentalWarning server/dist/server.mjs",
     "build:server": "esbuild server/src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=server/dist/server.mjs --external:bufferutil --external:utf-8-validate --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
-    "dev:server": "npm run build:server && node server/dist/server.mjs"
+    "dev:server": "npm run build:server && node --disable-warning=ExperimentalWarning server/dist/server.mjs"
   },
   "dependencies": {
     "@fontsource/vt323": "^5.3.1",

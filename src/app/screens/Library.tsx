@@ -3,8 +3,8 @@ import { createEncounter, exportLibrary } from '../../engine';
 import type { Encounter } from '../../engine';
 import { RULESETS, findRuleset } from '../../rulesets';
 import { go } from '../hooks';
-import { demoEncounter } from '../sample';
-import { deleteRemote } from '../session-store';
+import { DEMO_NAME, demoEncounter } from '../sample';
+import { deleteRemote, useAuth } from '../session-store';
 import { deleteEncounter, download, importEncounters, lastExport, markExported, saveEncounter } from '../storage';
 
 const REMIND_AFTER_DAYS = 7;
@@ -14,10 +14,15 @@ export function Library({ encounters }: { encounters: Encounter[] }) {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
+  const auth = useAuth();
+  const synced = !!auth.me;
   const last = lastExport();
   const newest = encounters[0]?.updatedAt;
-  const stale = newest && (!last || (last < newest && Date.now() - Date.parse(last) > REMIND_AFTER_DAYS * 864e5));
-  const neverExported = encounters.length > 0 && !last;
+  const oldest = encounters.reduce<string | undefined>((a, e) => (!a || e.createdAt < a ? e.createdAt : a), undefined);
+  const daysOld = (iso: string) => (Date.now() - Date.parse(iso)) / 864e5;
+  // Don't nag on the first day; after that, remind about backups (gently if the server also keeps a copy).
+  const stale = !!newest && !!last && last < newest && daysOld(last) > REMIND_AFTER_DAYS;
+  const neverExported = encounters.length > 0 && !last && !!oldest && daysOld(oldest) > 1;
 
   const create = () => {
     const rs = findRuleset(rulesetId)!;
@@ -38,7 +43,7 @@ export function Library({ encounters }: { encounters: Encounter[] }) {
         {(stale || neverExported) && (
           <div className="banner banner--warn">
             {neverExported ? 'You have not exported a backup yet.' : `Your last backup is older than your latest changes (${new Date(last!).toLocaleDateString()}).`}{' '}
-            Encounters are saved only in this browser.{' '}
+            {synced ? 'Your networks are also saved on the server, but a file of your own is a good second copy.' : 'Networks are saved only in this browser.'}{' '}
             <button className="btn" onClick={exportAll}>
               Export everything
             </button>
@@ -61,7 +66,11 @@ export function Library({ encounters }: { encounters: Encounter[] }) {
           </button>
           <button
             className="btn"
+            title="A ready-made network that uses every node type"
             onClick={() => {
+              // Open the existing demo rather than piling up copies. Delete it to get a fresh one.
+              const existing = encounters.find((e) => e.name === DEMO_NAME && e.ruleset.id === rulesetId);
+              if (existing) return go(`edit/${existing.id}`);
               const enc = demoEncounter(findRuleset(rulesetId)!);
               saveEncounter(enc);
               go(`edit/${enc.id}`);
@@ -94,7 +103,17 @@ export function Library({ encounters }: { encounters: Encounter[] }) {
           />
         </div>
         {encounters.length === 0 ? (
-          <p className="hint">No networks yet. Make a new one, or import a file.</p>
+          <div className="panel welcome">
+            <h2>New here?</h2>
+            <p>
+              You build a computer network; your players hack into it. Press <strong>Demo network</strong> to open a ready-made one, then <strong>Run ▶</strong>{' '}
+              to play it. Or press <strong>New network</strong> to build your own.
+            </p>
+            <p>
+              Joining someone else's game? {auth.server ? <>Choose <a href="#/join">Join</a> and enter the room code from your GM.</> : 'Ask your GM for the link to their copy of the app.'}{' '}
+              New to all of it? Read <a href="#/help">How to play</a>.
+            </p>
+          </div>
         ) : (
           <ul className="list list--cards">
             {encounters.map((e) => {

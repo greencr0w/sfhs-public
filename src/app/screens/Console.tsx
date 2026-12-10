@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isCountermeasure } from '../../engine';
 import type { Action, CheckInput, ConnectionType, HackerState, Ruleset, ThreatAction, View, ViewCountdown, ViewNode } from '../../engine';
-import { CheckForm, SecretRolls } from '../components/HackPanel';
+import { ActingHacker, CheckForm, SecretRolls } from '../components/HackPanel';
 import { NetworkMap } from '../components/NetworkMap';
 import type { MapItem } from '../components/NetworkMap';
 import { TerminalLog } from '../components/TerminalLog';
@@ -123,6 +123,7 @@ export function Console({
 
   return (
     <SecretRolls.Provider value={view.secretRolls && !gm}>
+    <ActingHacker.Provider value={hacker ? { intMod: hacker.intMod, proficiency: hacker.proficiency } : null}>
     <div className={`screen ${gm ? 'screen--run' : 'screen--play'}`}>
       <div className="toolbar">
         {!gm && <strong>{view.encounterName}</strong>}
@@ -261,8 +262,10 @@ export function Console({
             ) : (
               <p className="hint">
                 {gm
-                  ? 'Select a node to hack it, open it or reveal it. Dim nodes with the crossed eye are hidden from players. Use "Next round" in combat to run round-based timers.'
-                  : 'Select a node to hack it or read it.'}
+                  ? 'Select a node to hack it, open it or reveal it. Dim nodes with the crossed eye are hidden from players. Set each hacker\'s Int and proficiency below. Use "Next round" in combat to run round-based timers. Players can follow along in a Player window on a second screen, or join from their own devices with Play online.'
+                  : hacker
+                    ? 'Select a node with an amber icon to hack it, or an open node to read it. Results appear in the log.'
+                    : 'Select a node to see it.'}
               </p>
             )}
             {view.copied.length > 0 && (
@@ -306,6 +309,7 @@ export function Console({
         </aside>
       </div>
     </div>
+    </ActingHacker.Provider>
     </SecretRolls.Provider>
   );
 }
@@ -692,7 +696,7 @@ function Hackers({
   onReconnect(id: string): void;
 }) {
   return (
-    <details className="panel" open={gm ? undefined : true}>
+    <details className="panel" open>
       <summary>
         {ruleset.terminology.hacker[0]!.toUpperCase() + ruleset.terminology.hacker.slice(1)}s ({view.hackers.length})
       </summary>

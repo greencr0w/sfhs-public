@@ -8,7 +8,7 @@ This repository is a fork of [liam027/sfhs-public](https://github.com/liam027/sf
 
 ## Status: alpha (stages 1 to 3: table mode and online play)
 
-Table mode runs on one device (with an optional second window for players). Online play runs through the included server. Press **Demo network** in the library for a ready-made network that uses every node type.
+Table mode runs on one device (with an optional second window for players). Online play runs through the included server. Press **Demo network** in the library for a ready-made network that uses every node type, and see **Help** in the app for a step-by-step guide for GMs and players.
 
 - **Network editor.** All node types: Entry, Directory, Firewall, Root; Data, Control (door, camera, turret, robot, ship, generic), Security Daemon, Skill/tool checks; countermeasures (Alarm, Feedback, Shockgrid, Lockout, Purge Protocol, Trace, Fake Shell, Threat); specials (Reveal, Diagnose, Search). Drag to link parents, grid snap, passwords, concealed and members-only nodes, what each countermeasure guards and when it fires.
 - **Hacking.** Rolls 1d20 or 2d20 with advantage or disadvantage, or the player types their total. Situation modifiers (credentials, physical port, both proficiencies, Master Hacker, rushing, poor relay, Feedback) change the DC or the roll; advantage and disadvantage cancel out.
@@ -59,7 +59,9 @@ The core never mentions a game. A ruleset supplies tiers and DCs, the check mode
 
 ## Running it
 
-Needs Node.js 22 or newer.
+Needs Node.js 22.5 or newer (the server uses the built-in `node:sqlite`).
+
+**Quickest way to try it:** `npm install && npm run build && npm start`, then open http://localhost:8080. Choose **Sign in**: the first account becomes the admin.
 
 ```sh
 npm install
