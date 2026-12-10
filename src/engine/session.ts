@@ -101,6 +101,39 @@ function setting<T extends number | boolean | string>(rs: Ruleset, enc: Encounte
   return getSetting<T>(rs, enc, key);
 }
 
+/** A setting some rulesets may not define. */
+export function optionalSetting<T extends number | boolean | string>(rs: Ruleset, enc: Encounter, key: string, fallback: T): T {
+  if (key in enc.settings) return enc.settings[key] as T;
+  const def = rs.settings.find((x) => x.key === key);
+  return def ? (def.default as T) : fallback;
+}
+
+/** Dynamic Hacking (optional module): a lead hacker, support hackers, three approaches and CP loss from countermeasures. */
+export function dynamicHacking(rs: Ruleset, enc: Encounter): boolean {
+  return !!optionalSetting(rs, enc, 'dynamicHacking', false);
+}
+
+export function classOptions(rs: Ruleset, enc: Encounter): boolean {
+  return !!optionalSetting(rs, enc, 'classOptions', false);
+}
+
+/** The lead hacker: whoever is marked lead, else the first hacker. */
+export function leadId(session: Session): string | undefined {
+  const hs = Object.values(session.hackers);
+  return (hs.find((h) => h.role === 'lead') ?? hs.find((h) => h.role !== 'support'))?.id;
+}
+
+export function isSupport(session: Session, hackerId: string | undefined): boolean {
+  return !!hackerId && hackerId !== leadId(session);
+}
+
+/** Dynamic Hacking: at half CP or less, hacking checks are 2 harder. */
+export function lowCpPenalty(rs: Ruleset, enc: Encounter, session: Session, actor?: string): number {
+  if (!dynamicHacking(rs, enc)) return 0;
+  const h = hackerFor(session, actor);
+  return h && h.maxCp > 0 && h.cp * 2 <= h.maxCp ? 2 : 0;
+}
+
 function timeMode(rs: Ruleset, enc: Encounter): TimeMode {
   return setting<string>(rs, enc, 'timeMode') === 'seconds' ? 'seconds' : 'rounds';
 }
@@ -331,11 +364,18 @@ export function attemptHack(
   if (block) throw new Error(`Cannot hack ${nodeId}: ${block}`);
   const node = getNode(enc, nodeId)!;
   const s = clone(session);
-  const dc = checkDc(enc, session, rs, node, check);
+  const dyn = dynamicHacking(rs, enc);
+  const approach = dyn ? (check.approach ?? 'hack') : 'hack';
+  const actor = hackerFor(s, check.actor)?.id;
+  if (dyn && isSupport(s, actor)) throw new Error('Support hackers assist the lead; only the lead hacks nodes');
+  const assist = dyn ? (s.assist ?? 0) : 0;
+  const dc = checkDc(enc, session, rs, node, check, lowCpPenalty(rs, enc, s, actor) - assist);
+  if (assist) s.assist = 0;
   const result = rs.resolveCheck(check, dc);
   let discovered: NetNode[] = [];
   let thresholdReached = false;
-  const actor = hackerFor(s, check.actor)?.id;
+
+  if (approach === 'process') return processNode(enc, s, node, result, actor, opts);
 
   if (result.success) {
     const shell =
@@ -354,6 +394,7 @@ export function attemptHack(
       logDiscovered(s, rs, discovered);
       const threshold = rs.overkillThreshold(node.tier);
       if (
+        approach === 'hack' &&
         !s.root &&
         node.type !== 'root' &&
         threshold > 0 &&
@@ -372,7 +413,9 @@ export function attemptHack(
     if (!s.root) {
       for (const trap of trapsGuarding(enc, s, nodeId)) {
         const trig = triggerOf(rs, trap);
-        if (trig === 'fail' || (trig === 'fail5' && result.margin <= -5)) fireTrap(enc, s, rs, trap, actor, opts);
+        // Deceive: spoofed credentials slip past countermeasures unless the check fails badly.
+        const fails = approach === 'deceive' ? result.margin <= -5 && (trig === 'fail' || trig === 'fail5') : trig === 'fail' || (trig === 'fail5' && result.margin <= -5);
+        if (fails) fireTrap(enc, s, rs, trap, actor, opts);
       }
       if (node.type === 'security' && result.margin <= -5) {
         for (const alarm of enc.nodes.filter((n) => n.type === 'alarm' && isLive(s, n))) fireTrap(enc, s, rs, alarm, actor, opts);
@@ -389,6 +432,86 @@ export function attemptHack(
     }
   }
   return { session: s, result, discovered, thresholdReached };
+}
+
+/**
+ * Dynamic Hacking "Process": scan a node instead of opening it. Success shows
+ * the countermeasures guarding it and restores a little CP; failure counts as a
+ * failure but sets nothing off.
+ */
+function processNode(enc: Encounter, s: Session, node: NetNode, result: CheckResult, actor: string | undefined, opts: Opts): HackOutcome {
+  const h = hackerFor(s, actor);
+  if (result.success) {
+    const traps = enc.nodes.filter((t) => isCountermeasure(t.type) && guardedIds(enc, t).includes(node.id) && !nodeState(s, t.id).destroyed);
+    const found = traps.filter((t) => !nodeState(s, t.id).discovered);
+    for (const t of found) st(s, t).discovered = true;
+    const heal = h ? Math.min(h.maxCp - h.cp, rollDice(1, 4, opts.rng)[0]!) : 0;
+    if (h) h.cp += heal;
+    pushLog(
+      s,
+      'success',
+      'process-success',
+      `SCAN: ${node.name}. ${traps.length ? `Guarded by ${traps.map((t) => t.name).join(', ')}.` : 'No countermeasures guard it.'}${heal > 0 && h ? ` ${h.name} restores ${heal} CP.` : ''}`,
+      { nodeId: node.id },
+    );
+    s.log.at(-1)!.publicText = `SCAN: ${node.name}. ${found.length ? `${found.length} countermeasure(s) found.` : 'Scan complete.'}`;
+    return { session: s, result, discovered: found, thresholdReached: false };
+  }
+  recordFailure(s, actor);
+  pushLog(s, 'failure', 'process-failure', `SCAN FAILED: ${node.name}. ${result.total} vs DC ${result.dc}.`, { nodeId: node.id });
+  s.log.at(-1)!.publicText = `SCAN FAILED: ${node.name}.`;
+  return { session: s, result, discovered: [], thresholdReached: false };
+}
+
+/** Dynamic Hacking: a support hacker helps; success makes the lead's next check easier. */
+export function assistLead(enc: Encounter, session: Session, rs: Ruleset, check: CheckInput): { session: Session; result: CheckResult } {
+  if (!dynamicHacking(rs, enc)) throw new Error('Dynamic Hacking is off for this network');
+  const s = clone(session);
+  const h = activeHacker(s, check.actor);
+  const lead = s.hackers[leadId(s) ?? '']!;
+  if (h.id === lead?.id) throw new Error('The lead hacker cannot assist themselves');
+  const result = rs.resolveCheck(check, optionalSetting<number>(rs, enc, 'assistDc', 10));
+  if (result.success) {
+    s.assist = Math.min(4, (s.assist ?? 0) + 2);
+    pushLog(s, 'success', 'assist', `${h.name} assists ${lead?.name ?? 'the lead'}: their next check is DC −${s.assist}.`);
+  } else pushLog(s, 'info', 'assist-fail', `${h.name} tries to help but can't find an opening.`);
+  return { session: s, result };
+}
+
+/** Dynamic Hacking: countermeasures cost the hacker CP. 0 CP ejects them. */
+function countermeasureCp(enc: Encounter, s: Session, rs: Ruleset, trap: NetNode, h: HackerState | undefined, opts: Opts) {
+  if (!h || h.status !== 'connected' || !dynamicHacking(rs, enc) || trap.type === 'fake-shell' || trap.type === 'threat') return;
+  const dmg = rollDice(rs.threatStats(trap.tier).damageDice, 6, opts.rng).reduce((a, b) => a + b, 0);
+  h.cp = Math.max(0, h.cp - dmg);
+  pushLog(s, 'failure', 'cm-damage', `${trap.name} hits ${h.name}'s persona for ${dmg} CP (${h.cp}/${h.maxCp}).`, { nodeId: trap.id });
+  if (h.cp === 0) {
+    say(s, rs, 'failure', 'cpZero', { hacker: h.name });
+    diveCrash(enc, s, rs, h, true, opts);
+  }
+}
+
+/** Class options. Cybermancer: spend a talent slot to restore CP. */
+export function talentRestore(enc: Encounter, session: Session, rs: Ruleset, actor: string | undefined, opts: Opts = {}): Session {
+  if (!classOptions(rs, enc)) throw new Error('Class options are off for this network');
+  const s = clone(session);
+  const h = activeHacker(s, actor);
+  if (h.cls !== 'cybermancer') throw new Error('Only a Cybermancer can do that');
+  const heal = Math.max(1, rollDice(1, 8, opts.rng)[0]! + h.intMod);
+  h.cp = Math.min(h.maxCp, h.cp + heal);
+  pushLog(s, 'success', 'talentRestore', `${h.name} spends a talent slot and restores ${heal} CP (${h.cp}/${h.maxCp}).`);
+  return s;
+}
+
+/** Class options. Engineer: bypass a hardware lockout by hand, without a check. */
+export function engineerBypass(enc: Encounter, session: Session, rs: Ruleset, actor: string | undefined): Session {
+  if (!classOptions(rs, enc)) throw new Error('Class options are off for this network');
+  if (!session.lockout) throw new Error('No lockout');
+  const s = clone(session);
+  const h = hackerFor(s, actor);
+  if (h?.cls !== 'engineer') throw new Error('Only an Engineer can do that');
+  s.lockout = null;
+  pushLog(s, 'success', 'engineerBypass', `${h.name} opens the casing and bypasses the lockout by hand.`);
+  return s;
 }
 
 /** Root access: open a module or countermeasure without a check. */
@@ -528,6 +651,7 @@ function fireTrap(enc: Encounter, s: Session, rs: Ruleset, trap: NetNode, actor:
       // Fake Shells act on narrow successes, not failures.
       break;
   }
+  if (actor) countermeasureCp(enc, s, rs, trap, h, opts);
 }
 
 /** GM: fire a countermeasure now. */
@@ -591,7 +715,9 @@ function executePurge(enc: Encounter, s: Session, rs: Ruleset) {
     }
   }
   const nodeId = s.purge?.nodeId;
+  const purgeNode = nodeId ? getNode(enc, nodeId) : undefined;
   s.purge = null;
+  if (purgeNode) countermeasureCp(enc, s, rs, purgeNode, s.hackers[leadId(s) ?? ''], {});
   say(s, rs, 'failure', 'purgeExecuted', { count, copied: s.copied.length }, nodeId ? { nodeId } : {});
 }
 
@@ -650,6 +776,7 @@ function traceFinal(enc: Encounter, s: Session, rs: Ruleset, opts: Opts) {
   if (!trace) return;
   const node = getNode(enc, trace.nodeId)!;
   s.trace = null;
+  countermeasureCp(enc, s, rs, node, s.hackers[leadId(s) ?? ''], opts);
   const effect = node.variant ?? 'located';
   if (effect === 'crash') {
     for (const h of Object.values(s.hackers)) if (h.status === 'connected') diveCrash(enc, s, rs, h, false, opts);
@@ -954,13 +1081,17 @@ export function gmUpdateHacker(
   session: Session,
   rs: Ruleset,
   id: string,
-  patch: Partial<Pick<HackerState, 'name' | 'intMod' | 'proficiency' | 'cp' | 'feedback'>>,
+  patch: Partial<Pick<HackerState, 'name' | 'intMod' | 'proficiency' | 'cp' | 'feedback' | 'role' | 'cls'>>,
 ): Session {
   const s = clone(session);
   const h = s.hackers[id];
   if (!h) throw new Error(`No hacker ${id}`);
   const fullBefore = h.cp === h.maxCp;
-  Object.assign(h, patch);
+  const { role, cls, ...rest } = patch;
+  Object.assign(h, rest);
+  if (role === 'lead') for (const o of Object.values(s.hackers)) o.role = o.id === id ? 'lead' : 'support';
+  else if (role === 'support') h.role = 'support';
+  if (cls !== undefined) h.cls = cls === 'cybermancer' || cls === 'engineer' ? cls : null;
   h.maxCp = rs.maxCp(h.intMod, h.proficiency);
   if (patch.cp === undefined && (fullBefore || h.cp > h.maxCp)) h.cp = h.maxCp;
   h.cp = Math.max(0, Math.min(h.maxCp, h.cp));

@@ -2,6 +2,7 @@ import { rollDice } from './dice';
 import type { Rng } from './dice';
 import type { Ruleset } from './ruleset';
 import * as S from './session';
+import { APPROACHES } from './types';
 import type { CheckInput, ConnectionType, Encounter, HackerState, Session, ThreatState } from './types';
 
 /**
@@ -24,6 +25,9 @@ export type Action =
   | { type: 'disconnect' }
   | { type: 'purgeCopy'; nodeIds: string[]; check: CheckInput }
   | { type: 'cleanse'; check: CheckInput }
+  | { type: 'assist'; check: CheckInput }
+  | { type: 'talentRestore'; hackerId?: string }
+  | { type: 'engineerBypass' }
   // GM only
   | { type: 'nextRound' }
   | { type: 'gmUnlock'; nodeId: string; unlocked: boolean }
@@ -40,7 +44,7 @@ export type Action =
   | { type: 'gmSetRoot'; root: boolean }
   | { type: 'gmConnection'; connection: ConnectionType }
   | { type: 'gmAddHacker'; name: string; intMod?: number; proficiency?: number }
-  | { type: 'gmUpdateHacker'; hackerId: string; patch: Partial<Pick<HackerState, 'name' | 'intMod' | 'proficiency' | 'cp' | 'feedback'>> }
+  | { type: 'gmUpdateHacker'; hackerId: string; patch: Partial<Pick<HackerState, 'name' | 'intMod' | 'proficiency' | 'cp' | 'feedback' | 'role' | 'cls'>> }
   | { type: 'gmRemoveHacker'; hackerId: string }
   | { type: 'gmReconnect'; hackerId: string }
   | { type: 'gmNote'; text: string; gmOnly?: boolean }
@@ -60,6 +64,9 @@ export const HACKER_ACTIONS = new Set<Action['type']>([
   'disconnect',
   'purgeCopy',
   'cleanse',
+  'assist',
+  'talentRestore',
+  'engineerBypass',
 ]);
 
 export type Role = 'gm' | 'hacker' | 'spectator';
@@ -96,13 +103,19 @@ function prepareCheck(rs: Ruleset, check: CheckInput, ctx: ActionContext): Check
   return { ...base, mode, bonus, dice, total: rs.totalFromDice(dice, bonus, mode), request: false };
 }
 
+function sanitizeCheck(check: CheckInput): CheckInput {
+  const approach = check.approach && APPROACHES.includes(check.approach) ? check.approach : undefined;
+  const { approach: _drop, ...rest } = check;
+  return approach ? { ...rest, approach } : rest;
+}
+
 /** Applies one action. Throws ActionError (or Error from the rules) when it can't happen. */
 export function applyAction(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx: ActionContext): Session {
   if (!allowed(ctx.role, action)) throw new ActionError(ctx.role === 'spectator' ? 'Spectators can only watch' : 'Only the GM can do that');
   if (ctx.role === 'hacker' && (!ctx.actor || !session.hackers[ctx.actor])) throw new ActionError('You are not a hacker in this session');
   const o = { rng: ctx.rng, now: ctx.now ?? Date.now() };
   const actor = ctx.actor;
-  const c = (check: CheckInput) => prepareCheck(rs, check, ctx);
+  const c = (check: CheckInput) => sanitizeCheck(prepareCheck(rs, check ?? ({} as CheckInput), ctx));
   switch (action.type) {
     case 'hack':
       return S.attemptHack(enc, session, rs, action.nodeId, c(action.check), o).session;
@@ -131,6 +144,12 @@ export function applyAction(enc: Encounter, session: Session, rs: Ruleset, actio
       return S.purgeCopy(enc, session, rs, Array.isArray(action.nodeIds) ? action.nodeIds.map(String) : [], c(action.check)).session;
     case 'cleanse':
       return S.cleanseFeedback(session, rs, c(action.check)).session;
+    case 'assist':
+      return S.assistLead(enc, session, rs, c(action.check)).session;
+    case 'talentRestore':
+      return S.talentRestore(enc, session, rs, ctx.role === 'gm' && typeof action.hackerId === 'string' ? action.hackerId : actor, o);
+    case 'engineerBypass':
+      return S.engineerBypass(enc, session, rs, actor);
     case 'nextRound':
       return S.nextRound(enc, session, rs, o);
     case 'gmUnlock':

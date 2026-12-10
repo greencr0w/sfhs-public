@@ -88,6 +88,9 @@ export const esperGenesis: Ruleset = {
     { key: 'threatsAtTable', label: 'Run threats at the table', type: 'boolean', default: false, help: 'The app only shows Threats and tracks the HP you type in, for full matrix combat.' },
     { key: 'modCredentials', label: 'Valid credentials give', type: 'string', default: 'roll', options: ['roll', 'dc'], optionLabels: { roll: 'Advantage on the roll', dc: 'DC −5' } },
     { key: 'modPort', label: 'Direct physical port gives', type: 'string', default: 'dc', options: ['dc', 'roll'], optionLabels: { dc: 'DC −2', roll: 'Advantage on the roll' } },
+    { key: 'dynamicHacking', label: 'Dynamic Hacking', type: 'boolean', default: false, help: 'One lead hacker makes the checks with three approaches (Hack, Deceive, Process); support hackers assist to lower DCs. Countermeasures cost CP, and at half CP checks are 2 harder.' },
+    { key: 'assistDc', label: 'Dynamic Hacking: assist DC', type: 'number', default: 10, help: 'A support hacker who meets this lowers the lead\'s next DC by 2 (up to 4).' },
+    { key: 'classOptions', label: 'Class options (Cybermancer, Engineer)', type: 'boolean', default: false, help: 'Cybermancers can spend a talent slot for advantage or to restore CP; Engineers can bypass lockouts by hand and patch in physically.' },
     { key: 'modRushing', label: 'Rushing gives', type: 'string', default: 'dc', options: ['dc', 'roll'], optionLabels: { dc: 'DC +5', roll: 'Disadvantage on the roll' } },
   ],
   defaultFailureThreshold: 3,
@@ -121,6 +124,9 @@ export const esperGenesis: Ruleset = {
     lockoutBypass: 'Dexterity with Infiltration Tools, or Wisdom (Mechanics)',
     cleanse: 'Intelligence (Computers)',
     purgeCopy: 'Intelligence (Computers)',
+    deceive: 'Charisma (Deception or Computers)',
+    process: 'Wisdom (Perception) or Intelligence (Investigation)',
+    assist: 'Any skill that helps (GM decides), DC 10',
   },
   phrases: {
     rootAccess: 'ROOT ACCESS via {name}. Modules and countermeasures no longer need checks.',
@@ -196,6 +202,12 @@ export const esperGenesis: Ruleset = {
       { id: 'rushing', label: 'Rushing (inside one combat round)', dc: rush === 'dc' ? 5 : 0, mode: rush === 'roll' ? 'disadvantage' : null },
       { id: 'relay', label: 'Poor SIM relay coverage (remote)', dc: 0, mode: 'disadvantage' },
       { id: 'feedback', label: 'Feedback active', dc: 0, mode: 'disadvantage' },
+      ...(getSetting<boolean>(esperGenesis, enc, 'classOptions')
+        ? [
+            { id: 'cybermancer', label: 'Cybermancer: spend a talent slot', dc: 0, mode: 'advantage' as const },
+            { id: 'engineer', label: 'Engineer: patched in physically', dc: -2, mode: null },
+          ]
+        : []),
     ];
   },
   defaultTrigger: {

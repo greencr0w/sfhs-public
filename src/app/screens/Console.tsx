@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isCountermeasure } from '../../engine';
-import type { Action, CheckInput, ConnectionType, HackerState, Ruleset, ThreatAction, View, ViewCountdown, ViewNode } from '../../engine';
+import { APPROACHES } from '../../engine';
+import type { Action, Approach, CheckInput, ConnectionType, HackerState, Ruleset, ThreatAction, View, ViewCountdown, ViewNode } from '../../engine';
 import { ActingHacker, CheckForm, SecretRolls } from '../components/HackPanel';
 import { NetworkMap } from '../components/NetworkMap';
 import type { MapItem } from '../components/NetworkMap';
@@ -142,6 +143,8 @@ export function Console({
           Failures {view.failures}/{view.failureThreshold}
         </span>
         {view.root && <span className="chip chip--good">ROOT</span>}
+        {view.dynamic && <span className="chip" title="Dynamic Hacking: the lead makes checks, supports assist">DYNAMIC</span>}
+        {view.dynamic && view.assist > 0 && <span className="chip chip--good">ASSIST DC −{view.assist}</span>}
         {view.rank === 'member' && <span className="chip chip--good">MEMBER</span>}
         {view.daemonActive && (gm || view.nodes.some((n) => n.type === 'security')) && <span className="chip chip--warn">DAEMON ACTIVE</span>}
         {gm ? (
@@ -190,6 +193,7 @@ export function Console({
         canAct={canAct}
         act={{
           lockoutBypass: check((c) => ({ type: 'lockoutBypass', check: c })),
+          engineerBypass: () => act({ type: 'engineerBypass' }),
           clearLockout: () => act({ type: 'gmClearLockout' }),
           traceFight: check((c) => ({ type: 'traceFight', check: c })),
           disconnect: () => act({ type: 'disconnect' }),
@@ -252,6 +256,7 @@ export function Console({
                 modifiers={modifiers}
                 act={{
                   hack: check((c) => ({ type: 'hack', nodeId: node.id, check: c })),
+                  assist: check((c) => ({ type: 'assist', check: c })),
                   password: (text) => act({ type: 'password', nodeId: node.id, text }),
                   rootOpen: () => act({ type: 'rootOpen', nodeId: node.id }),
                   spot: check((c) => ({ type: 'spotDecoy', nodeId: node.id, check: c })),
@@ -293,6 +298,8 @@ export function Console({
               onUpdate={(id, patch) => act({ type: 'gmUpdateHacker', hackerId: id, patch })}
               onRemove={(id) => act({ type: 'gmRemoveHacker', hackerId: id })}
               onReconnect={(id) => act({ type: 'gmReconnect', hackerId: id })}
+              actorId={actorId}
+              onRestore={(id) => act({ type: 'talentRestore', hackerId: id })}
             />
             {gm && (
               <details className="panel">
@@ -321,6 +328,7 @@ export function Console({
 }
 
 interface AlertActions {
+  engineerBypass(): void;
   lockoutBypass(c: CheckInput): void;
   clearLockout(): void;
   traceFight(c: CheckInput): void;
@@ -380,6 +388,11 @@ function Alerts({
             <summary>Bypass by hand</summary>
             <CheckForm ruleset={ruleset} title="Bypass lockout" check={ruleset.checks.lockoutBypass} dc={view.lockout.dc} onSubmit={act.lockoutBypass} />
           </details>}
+          {canAct && view.classOptions && hacker?.cls === 'engineer' && (
+            <button className="btn" onClick={act.engineerBypass} title="Engineer: bypass the hardware lockout by hand">
+              Engineer: bypass by hand
+            </button>
+          )}
           {gm && (
             <button className="btn" onClick={act.clearLockout}>
               Lift lockout
@@ -470,7 +483,14 @@ function Alerts({
   );
 }
 
+const APPROACH_HELP: Record<Approach, string> = {
+  hack: 'Hack: brute force. Opens the node; a big win can grant root.',
+  deceive: 'Deceive: spoof credentials. Opens the node, and a failure only sets off countermeasures if it misses by 5 or more. No root by overkill.',
+  process: "Process: scan instead of opening. Success shows what guards the node and restores a little CP; failure counts but sets nothing off.",
+};
+
 interface NodeActions {
+  assist(c: CheckInput): void;
   hack(c: CheckInput): void;
   password(pw: string): void;
   rootOpen(): void;
@@ -505,6 +525,10 @@ function NodePanel({
   act: NodeActions;
 }) {
   const [threatAct, setThreatAct] = useState<ThreatAction>('attack');
+  const [approach, setApproach] = useState<Approach>('hack');
+  const support = view.dynamic && !!hacker && hacker.id !== view.leadId;
+  const leadName = view.hackers.find((h) => h.id === view.leadId)?.name ?? 'the lead';
+  const lowCp = view.dynamic && !!hacker && hacker.maxCp > 0 && hacker.cp * 2 <= hacker.maxCp;
   const skill = node.skill;
   const atTable = view.threatsAtTable;
   const t = node.threat;
@@ -547,14 +571,48 @@ function NodePanel({
         </button>
       )}
 
-      {canAct && node.hackable && (
+      {canAct && node.hackable && support && (
+        <div className="stack">
+          <p className="hint">
+            Dynamic Hacking: {hacker?.name} is a support hacker. Help {leadName} instead: a success makes their next check 2 easier.
+          </p>
+          <CheckForm ruleset={ruleset} title={`Assist ${leadName}`} check={ruleset.checks.assist} onSubmit={act.assist} />
+        </div>
+      )}
+      {canAct && node.hackable && !support && (
         <>
+          {view.dynamic && node.type !== 'skill' && (
+            <fieldset className="seg" aria-label="Approach">
+              {APPROACHES.map((a) => (
+                <label key={a} className={approach === a ? 'on' : ''} title={APPROACH_HELP[a]}>
+                  <input type="radio" checked={approach === a} onChange={() => setApproach(a)} />
+                  {a[0]!.toUpperCase() + a.slice(1)}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {view.dynamic && node.type !== 'skill' && <p className="hint">{APPROACH_HELP[approach]}</p>}
+          {view.dynamic && (view.assist > 0 || lowCp) && (
+            <p className="hint">
+              {view.assist > 0 ? `Support assist: DC −${view.assist} on this check. ` : ''}
+              {lowCp ? 'Low CP: DC +2.' : ''}
+            </p>
+          )}
           <CheckForm
+            key={approach}
             ruleset={ruleset}
-            title={node.type === 'skill' ? `Check: ${node.name}` : isCountermeasure(node.type) ? `Disable ${node.name}` : `Hack ${node.name}`}
-            check={checkLabel(ruleset, node, skill)}
-            dc={node.dc}
-            onSubmit={act.hack}
+            title={
+              node.type === 'skill'
+                ? `Check: ${node.name}`
+                : view.dynamic && approach !== 'hack'
+                  ? `${approach === 'deceive' ? 'Deceive' : 'Scan'} ${node.name}`
+                  : isCountermeasure(node.type)
+                    ? `Disable ${node.name}`
+                    : `Hack ${node.name}`
+            }
+            check={view.dynamic && node.type !== 'skill' && approach !== 'hack' ? ruleset.checks[approach] : checkLabel(ruleset, node, skill)}
+            dc={node.dc !== undefined && view.dynamic ? node.dc - view.assist + (lowCp ? 2 : 0) : node.dc}
+            onSubmit={(c) => act.hack(view.dynamic && node.type !== 'skill' ? { ...c, approach } : c)}
             modifiers={node.type === 'skill' ? undefined : modifiers}
             feedback={hacker?.feedback}
           />
@@ -692,14 +750,18 @@ function Hackers({
   onUpdate,
   onRemove,
   onReconnect,
+  actorId,
+  onRestore,
 }: {
   view: View;
   gm: boolean;
   ruleset: Ruleset;
   onAdd(): void;
-  onUpdate(id: string, p: Partial<Pick<HackerState, 'name' | 'intMod' | 'proficiency' | 'cp' | 'feedback'>>): void;
+  onUpdate(id: string, p: Partial<Pick<HackerState, 'name' | 'intMod' | 'proficiency' | 'cp' | 'feedback' | 'role' | 'cls'>>): void;
   onRemove(id: string): void;
   onReconnect(id: string): void;
+  actorId?: string;
+  onRestore(id: string): void;
 }) {
   return (
     <details className="panel" open>
@@ -719,7 +781,14 @@ function Hackers({
                 )}
                 <span className={h.status === 'connected' ? 'hint' : 'chip chip--danger'}>{h.status}</span>
                 {h.feedback && <span className="chip chip--warn">FEEDBACK</span>}
+                {view.dynamic && <span className={`chip ${h.id === view.leadId ? 'chip--good' : ''}`}>{h.id === view.leadId ? 'LEAD' : 'SUPPORT'}</span>}
+                {view.classOptions && h.cls && <span className="chip">{h.cls === 'cybermancer' ? 'Cybermancer' : 'Engineer'}</span>}
               </div>
+              {view.classOptions && h.cls === 'cybermancer' && h.status === 'connected' && (gm || h.id === actorId) && (
+                <button className="btn" onClick={() => onRestore(h.id)} title="Spend a talent slot: restore 1d8 + Int CP">
+                  Talent: restore CP
+                </button>
+              )}
               <div className={`cpbar ${h.cp === 0 ? 'zero' : pct <= 50 ? 'low' : ''}`} title={`CP ${h.cp}/${h.maxCp}`}>
                 <div style={{ width: `${pct}%` }} />
               </div>
@@ -746,6 +815,18 @@ function Hackers({
                     <button className="btn" onClick={() => onReconnect(h.id)}>
                       Reconnect
                     </button>
+                  )}
+                  {view.dynamic && h.id !== view.leadId && (
+                    <button className="btn" onClick={() => onUpdate(h.id, { role: 'lead' })}>
+                      Make lead
+                    </button>
+                  )}
+                  {view.classOptions && (
+                    <select aria-label={`Class for ${h.name}`} value={h.cls ?? ''} onChange={(e) => onUpdate(h.id, { cls: (e.target.value || null) as HackerState['cls'] })}>
+                      <option value="">No class option</option>
+                      <option value="cybermancer">Cybermancer</option>
+                      <option value="engineer">Engineer</option>
+                    </select>
                   )}
                   {view.hackers.length > 1 && (
                     <button className="btn btn--danger" onClick={() => onRemove(h.id)}>

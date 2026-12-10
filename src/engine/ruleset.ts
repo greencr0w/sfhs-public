@@ -81,6 +81,10 @@ export const CHECK_KINDS = [
   'lockoutBypass',
   'cleanse',
   'purgeCopy',
+  // Dynamic Hacking
+  'deceive',
+  'process',
+  'assist',
 ] as const;
 export type CheckKind = (typeof CHECK_KINDS)[number];
 
