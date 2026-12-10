@@ -1,9 +1,14 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { rollDice } from '../../engine';
 import type { CheckInput, Ruleset, RollMode, SituationModifier } from '../../engine';
 
 /** True when the GM uses secret rolls: players send their bonus and the server rolls. */
 export const SecretRolls = createContext(false);
+
+/** The acting hacker's stats, used to fill in the bonus for Computers checks. */
+export const ActingHacker = createContext<{ intMod: number; proficiency: number } | null>(null);
+
+const fmt = (n: number) => (n >= 0 ? `+${n}` : String(n));
 
 /** Advantage and disadvantage cancel out, as in 5e. */
 export function combineModes(modes: RollMode[]): RollMode {
@@ -43,11 +48,21 @@ export function CheckForm({
 }) {
   const [manual, setManual] = useState<RollMode>('normal');
   const [how, setHow] = useState<'roll' | 'total'>('roll');
-  const [bonus, setBonus] = useState('0');
+  const who = useContext(ActingHacker);
+  // Computers checks default to the hacker's Int modifier + proficiency, so beginners don't have to work it out.
+  const computers = /Intelligence \(Computers\)/.test(check);
+  const suggested = who && computers ? who.intMod + who.proficiency : null;
+  const [bonus, setBonus] = useState(String(suggested ?? 0));
+  const [bonusEdited, setBonusEdited] = useState(false);
+  useEffect(() => {
+    if (!bonusEdited) setBonus(String(suggested ?? 0));
+  }, [suggested, bonusEdited]);
   const [typed, setTyped] = useState('');
   const [ticked, setTicked] = useState<string[]>(feedback && modifiers?.some((m) => m.id === 'feedback') ? ['feedback'] : []);
-  const [last, setLast] = useState<string | null>(null);
+  const [lastResult, setLast] = useState<{ text: string; secret: boolean } | null>(null);
   const secret = useContext(SecretRolls);
+  // Hide an old roll once the GM switches secret rolls on or off.
+  const last = lastResult && lastResult.secret === secret ? lastResult.text : null;
 
   const activeMods = (modifiers ?? []).filter((m) => ticked.includes(m.id));
   const mode = combineModes([manual, ...activeMods.map((m) => m.mode ?? 'normal')]);
@@ -57,7 +72,7 @@ export function CheckForm({
     const mods = activeMods.map((m) => m.id);
     if (secret) {
       const b = Number.parseInt(bonus, 10) || 0;
-      setLast('Sent. The result is in the log.');
+      setLast({ text: 'Sent. The result is in the log.', secret: true });
       onSubmit({ total: 0, bonus: b, mode, actor, modifiers: mods, request: true });
       return;
     }
@@ -65,12 +80,12 @@ export function CheckForm({
       const b = Number.parseInt(bonus, 10) || 0;
       const dice = rollDice(ruleset.diceForMode(mode), 20);
       const total = ruleset.totalFromDice(dice, b, mode);
-      setLast(`Rolled ${dice.join(' & ')}${mode !== 'normal' ? ` (${mode})` : ''} ${b >= 0 ? '+' : '-'} ${Math.abs(b)} = ${total}`);
+      setLast({ text: `Rolled ${dice.join(' & ')}${mode !== 'normal' ? ` (${mode})` : ''} ${b >= 0 ? '+' : '-'} ${Math.abs(b)} = ${total}`, secret: false });
       onSubmit({ total, dice, bonus: b, mode, actor, modifiers: mods });
     } else {
       const total = Number.parseInt(typed, 10);
       if (!Number.isFinite(total)) return;
-      setLast(`Entered total ${total}`);
+      setLast({ text: `Entered total ${total}`, secret: false });
       onSubmit({ total, mode, actor, modifiers: mods });
       setTyped('');
     }
@@ -128,15 +143,19 @@ export function CheckForm({
           I rolled
         </label>
       </fieldset>}
-      {secret ? (
+      {secret || how === 'roll' ? (
         <label className="field">
-          Bonus (the GM's table rolls in secret)
-          <input type="number" inputMode="numeric" value={bonus} onChange={(e) => setBonus(e.target.value)} />
-        </label>
-      ) : how === 'roll' ? (
-        <label className="field">
-          Bonus
-          <input type="number" inputMode="numeric" value={bonus} onChange={(e) => setBonus(e.target.value)} />
+          {secret ? 'Your bonus (the d20 is rolled in secret)' : 'Bonus'}
+          <input
+            type="number"
+            inputMode="numeric"
+            value={bonus}
+            onChange={(e) => {
+              setBonus(e.target.value);
+              setBonusEdited(true);
+            }}
+          />
+          {suggested !== null && <span className="hint">Int {fmt(who!.intMod)} + proficiency {fmt(who!.proficiency)} = {fmt(suggested)}</span>}
         </label>
       ) : (
         <label className="field">

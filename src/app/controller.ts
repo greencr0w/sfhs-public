@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActionError, applyAction, buildView, startSession, tick } from '../engine';
 import type { Action, Encounter, Ruleset, Session, View } from '../engine';
-import { saveSession } from './storage';
+import { loadSession, saveSession } from './storage';
 
 /** What the play screen needs, whether the rules run here or on the server. */
 export interface Controller {
@@ -34,8 +34,10 @@ export function useLocalController(encounter: Encounter, ruleset: Ruleset, sessi
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => {
-      const next = tick(encounter, live, ruleset, { now: Date.now() });
-      if (next !== live) saveSession(next, encounter.id);
+      // Read the stored copy: with a Player window open, both windows tick, and the other one may have fired the timer already.
+      const current = loadSession(encounter) ?? live;
+      const next = tick(encounter, current, ruleset, { now: Date.now() });
+      if (next !== current) saveSession(next, encounter.id);
     }, 500);
     return () => clearInterval(t);
   }, [running, encounter, live, ruleset]);

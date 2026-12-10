@@ -5,3 +5,4 @@ dist/
 data/
 server/dist/
 *.tsbuildinfo
+.env

@@ -276,7 +276,10 @@ export class Rooms {
         encounter: string;
         updated_at: number;
       }[]
-    ).map((r) => ({ code: r.code, name: (JSON.parse(r.encounter) as Encounter).name, updatedAt: r.updated_at }));
+    ).map((r) => {
+      const enc = JSON.parse(r.encounter) as Encounter;
+      return { code: r.code, name: enc.name, encounterId: enc.id, updatedAt: r.updated_at };
+    });
   }
 
   delete(code: string, userId: number): boolean {

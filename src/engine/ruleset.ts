@@ -33,6 +33,8 @@ export interface SettingDef {
   help?: string;
   /** For string settings: the allowed values. */
   options?: string[];
+  /** Plain-language labels for the options, shown in the editor. */
+  optionLabels?: Record<string, string>;
 }
 
 /** Words the UI and log use, so each game system can sound like itself. */

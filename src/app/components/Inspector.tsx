@@ -289,11 +289,13 @@ export function EncounterSettings({
           value={encounter.failureThreshold}
           onChange={(e) => onChange({ failureThreshold: Math.max(1, Number(e.target.value) || 1) })}
         />
+        <span className="hint">After this many failed checks, countermeasures set to "Failure threshold" go off.</span>
       </label>
       <label className="check">
         <input type="checkbox" checked={encounter.showDcsToPlayers} onChange={(e) => onChange({ showDcsToPlayers: e.target.checked })} />
         Players see DCs
       </label>
+      <p className="hint">Off is the usual 5e way: players roll without knowing the target. A Diagnose node shows them anyway.</p>
       {ruleset.settings.map((s) => {
         const v = getSetting(ruleset, encounter, s.key);
         const set = (val: number | boolean | string) => onChange({ settings: { ...encounter.settings, [s.key]: val } });
@@ -302,6 +304,7 @@ export function EncounterSettings({
             <label key={s.key} className="check" title={s.help}>
               <input type="checkbox" checked={Boolean(v)} onChange={(e) => set(e.target.checked)} />
               {s.label}
+              {s.help && <span className="hint check__help">{s.help}</span>}
             </label>
           );
         return (
@@ -311,7 +314,7 @@ export function EncounterSettings({
               <select value={String(v)} onChange={(e) => set(e.target.value)}>
                 {s.options.map((o) => (
                   <option key={o} value={o}>
-                    {o}
+                    {s.optionLabels?.[o] ?? o}
                   </option>
                 ))}
               </select>

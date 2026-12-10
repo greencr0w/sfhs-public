@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Encounter } from '../../engine';
 import { findRuleset } from '../../rulesets';
 import { api, linkFor } from '../api';
-import type { Me } from '../api';
+import type { Me, RoomInfo } from '../api';
 import { go } from '../hooks';
 import { useRemote } from '../remote';
 import type { Member, Remote } from '../remote';
@@ -152,21 +152,28 @@ export function Join() {
   if (auth.checked && !auth.me) return <Login next="join" />;
   return (
     <Page title="Join a game">
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const code = String(new FormData(e.currentTarget).get('code') ?? '')
-            .trim()
-            .toUpperCase();
-          if (code) go(`room/${code}`);
-        }}
-      >
-        <input name="code" placeholder="Room code" aria-label="Room code" autoCapitalize="characters" maxLength={6} required />
-        <button className="btn btn--primary">Join</button>
-      </form>
-      <p className="hint">You join as a spectator. The GM can make you a hacker.</p>
+      <p>Type the six-character room code your GM gives you.</p>
+      <JoinForm />
+      <p className="hint">You join as a spectator. The GM can make you a hacker. GMs: to host, open a network's Run screen and choose Play online.</p>
     </Page>
+  );
+}
+
+function JoinForm() {
+  return (
+    <form
+      className="inline-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        // Accept a pasted room link as well as a bare code.
+        const raw = String(new FormData(e.currentTarget).get('code') ?? '').trim();
+        const code = (raw.match(/room\/([A-Za-z0-9]+)/)?.[1] ?? raw).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        if (code) go(`room/${code}`);
+      }}
+    >
+      <input name="code" placeholder="Room code" aria-label="Room code" autoCapitalize="characters" autoComplete="off" spellCheck={false} required />
+      <button className="btn btn--primary">Join</button>
+    </form>
   );
 }
 
@@ -176,7 +183,7 @@ export function Account() {
   const [invite, setInvite] = useState<string | null>(null);
   const [users, setUsers] = useState<Me[] | null>(null);
   const [reset, setReset] = useState<{ username: string; url: string } | null>(null);
-  const [rooms, setRooms] = useState<{ code: string; name: string; updatedAt: number }[]>([]);
+  const [rooms, setRooms] = useState<RoomInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const me = auth.me;
   useEffect(() => {
@@ -283,31 +290,43 @@ export function Account() {
 export function GoOnline({ encounter }: { encounter: Encounter }) {
   const auth = useAuth();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   if (!auth.server) return null;
   if (!auth.me)
     return (
-      <a className="btn" href={`#/login`} title="Sign in to play online">
+      <a className="btn" href={`#/login/run/${encounter.id}`} title="Sign in to host this network online">
         Play online
       </a>
     );
   return (
-    <button
-      className="btn"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          const code = await api.createRoom(encounter, loadSession(encounter));
-          go(`room/${code}`);
-        } catch (e) {
-          window.alert((e as Error).message);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      Play online
-    </button>
+    <>
+      <button
+        className="btn"
+        disabled={busy}
+        title="Open a room players can join from their own devices"
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            // Reopen this network's room if one is already open, so players keep the same code.
+            const open = (await api.rooms().catch(() => [] as RoomInfo[])).find((r) => r.encounterId === encounter.id);
+            const code = open?.code ?? (await api.createRoom(encounter, loadSession(encounter)));
+            go(`room/${code}`);
+          } catch (e) {
+            setError((e as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? 'Opening…' : 'Play online'}
+      </button>
+      {error && (
+        <span className="chip chip--danger" role="alert">
+          Could not open a room: {error}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -317,12 +336,28 @@ export function Room({ code, prefs }: { code: string; prefs: Prefs }) {
   const remote = useRemote(code);
   if (auth.checked && !auth.me) return <Login next={`room/${code}`} />;
   const { state, ctl } = remote;
-  if (remote.status === 'closed') return <Page title="Room closed">The GM closed this room.</Page>;
+  if (remote.status === 'closed')
+    return (
+      <Page title="Room closed">
+        <p>The GM closed this room.</p>
+        <a className="btn" href="#/join">
+          Join another game
+        </a>
+      </Page>
+    );
+  if (remote.status === 'missing')
+    return (
+      <Page title={`Room ${code}`}>
+        <Err text={remote.error === 'No room with that code' ? `There is no open room with the code ${code}.` : remote.error} />
+        <p className="hint">Check the code with your GM. Codes are six letters and numbers; the GM may have closed the room or opened a new one.</p>
+        <JoinForm />
+      </Page>
+    );
   if (!state || !ctl)
     return (
       <Page title={`Room ${code}`}>
         <Err text={remote.error} />
-        <p>{remote.status === 'failed' ? 'Cannot reach the server.' : 'Connecting…'}</p>
+        <p>{remote.status === 'failed' ? 'Cannot reach the server. Check your connection, then reload the page.' : 'Connecting…'}</p>
         <a className="btn" href="#/join">
           Back
         </a>
@@ -358,12 +393,19 @@ function RoomPanel({ remote }: { remote: Remote }) {
   return (
     <details className="panel" open>
       <summary>Room {state.code}</summary>
-      <p className="hint">Players sign in, choose Join and enter the code. Or send them this link:</p>
+      <p className="hint">Players sign in, choose Join and enter the code <strong>{state.code}</strong>. Or send them this link:</p>
       <CopyLink url={linkFor(`room/${state.code}`)} label="Room link" />
+      <InviteButton />
       <h3>Players ({players.length})</h3>
-      {players.length === 0 && <p className="hint">Nobody has joined yet.</p>}
+      {players.length === 0 && <p className="hint">Nobody has joined yet. When someone joins, choose their hacker here.</p>}
       {players.map((m) => (
-        <MemberRow key={m.userId} m={m} hackers={state.view.hackers} onAssign={(hackerId) => remote.command({ type: 'assign', userId: m.userId, hackerId })} />
+        <MemberRow
+          key={m.userId}
+          m={m}
+          hackers={state.view.hackers}
+          takenBy={(hackerId) => players.find((p) => p.hackerId === hackerId && p.userId !== m.userId)?.username}
+          onAssign={(hackerId) => remote.command({ type: 'assign', userId: m.userId, hackerId })}
+        />
       ))}
       <label className="check">
         <input type="checkbox" checked={state.secretRolls} onChange={(e) => remote.command({ type: 'secretRolls', on: e.target.checked })} />
@@ -395,7 +437,46 @@ function RoomPanel({ remote }: { remote: Remote }) {
   );
 }
 
-function MemberRow({ m, hackers, onAssign }: { m: Member; hackers: { id: string; name: string }[]; onAssign(h: string | 'new' | null): void }) {
+/** Players need an account before they can join, so the GM can make an invite link without leaving the room. */
+function InviteButton() {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div>
+      <button
+        className="btn"
+        onClick={async () => {
+          try {
+            setUrl(linkFor(`invite/${await api.invite()}`));
+          } catch (e) {
+            setError((e as Error).message);
+          }
+        }}
+      >
+        New player? Make an invite link
+      </button>
+      <Err text={error} />
+      {url && (
+        <>
+          <p className="hint">Each link makes one account and lasts 7 days. After signing up they can join with the code.</p>
+          <CopyLink url={url} label="Invite link" />
+        </>
+      )}
+    </div>
+  );
+}
+
+function MemberRow({
+  m,
+  hackers,
+  takenBy,
+  onAssign,
+}: {
+  m: Member;
+  hackers: { id: string; name: string }[];
+  takenBy(hackerId: string): string | undefined;
+  onAssign(h: string | 'new' | null): void;
+}) {
   return (
     <div className="row inline-form">
       <span title={m.online ? 'Online' : 'Offline'}>
@@ -406,6 +487,7 @@ function MemberRow({ m, hackers, onAssign }: { m: Member; hackers: { id: string;
         {hackers.map((h) => (
           <option key={h.id} value={h.id}>
             Hacker: {h.name}
+            {takenBy(h.id) ? ` (also ${takenBy(h.id)})` : ''}
           </option>
         ))}
         <option value="new">New hacker named {m.username}</option>

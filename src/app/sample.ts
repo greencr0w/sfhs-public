@@ -3,9 +3,11 @@ import type { Encounter, NetNode, Ruleset } from '../engine';
 
 type Spec = [key: string, type: NetNode['type'], parent: string, x: number, y: number, partial?: Partial<NetNode> & { guardKeys?: string[] }];
 
+export const DEMO_NAME = 'Demo: Kessler Freight Hub';
+
 /** A ready-made network that uses every node type, for trying the app out. */
 export function demoEncounter(ruleset: Ruleset): Encounter {
-  let enc = createEncounter(ruleset, 'Demo: Kessler Freight Hub');
+  let enc = createEncounter(ruleset, DEMO_NAME);
   enc = { ...enc, nodes: enc.nodes.map((n) => ({ ...n, position: { x: 680, y: 0 } })) };
   const ids: Record<string, string> = { entry: enc.nodes[0]!.id };
   const specs: Spec[] = [

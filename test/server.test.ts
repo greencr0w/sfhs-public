@@ -88,6 +88,8 @@ describe('online play server', () => {
   it('runs a room: GM hands out a role, spectators see no secrets and cannot act', async () => {
     code = (await call('/api/rooms', { encounter: enc }, gm)).data.code as string;
     expect(code).toMatch(/^[A-Z2-9]{6}$/);
+    // The GM's room list names the network, so "Play online" can reopen the same room.
+    expect((await call('/api/rooms', undefined, gm)).data.rooms).toContainEqual(expect.objectContaining({ code, encounterId: enc.id }));
 
     const g = connect(gm);
     await g.open;
