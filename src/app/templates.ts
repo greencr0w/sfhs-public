@@ -1,0 +1,174 @@
+import { addNode, createEncounter } from '../engine';
+import type { Encounter, NetNode, Ruleset } from '../engine';
+
+/**
+ * Built-in starter networks. Each is a list of nodes by key; positions are laid
+ * out automatically as a tree. Tiers are written on the 0 to 10 scale and
+ * scaled to the ruleset's own range (for example the MTG preset's 0 to 4).
+ */
+
+type Partial2 = Partial<NetNode> & { guardKeys?: string[] };
+type Spec = [key: string, type: NetNode['type'], parent: string, partial?: Partial2];
+
+export interface Template {
+  id: string;
+  name: string;
+  description: string;
+  /** Shown first, and starts the tutorial on the run screen. */
+  tutorial?: boolean;
+  specs: Spec[];
+  settings?: Encounter['settings'];
+  failureThreshold?: number;
+}
+
+const X_GAP = 180;
+const Y_GAP = 160;
+
+/** Lays a tree out top-down: each leaf gets a column, parents sit over their children. */
+export function layoutTree(enc: Encounter): Encounter {
+  const kids = new Map<string, NetNode[]>();
+  for (const n of enc.nodes) if (n.parentId) kids.set(n.parentId, [...(kids.get(n.parentId) ?? []), n]);
+  const pos = new Map<string, { x: number; y: number }>();
+  let col = 0;
+  const place = (n: NetNode, depth: number): number => {
+    const ch = kids.get(n.id) ?? [];
+    let x: number;
+    if (ch.length === 0) x = col++ * X_GAP;
+    else {
+      const xs = ch.map((c) => place(c, depth + 1));
+      x = (Math.min(...xs) + Math.max(...xs)) / 2;
+    }
+    pos.set(n.id, { x, y: depth * Y_GAP });
+    return x;
+  };
+  const root = enc.nodes.find((n) => !n.parentId);
+  if (root) place(root, 0);
+  return { ...enc, nodes: enc.nodes.map((n) => ({ ...n, position: pos.get(n.id) ?? n.position })) };
+}
+
+export function scaleTier(rs: Ruleset, tier: number): number {
+  if (rs.minTier === 0 && rs.maxTier === 10) return tier;
+  return Math.max(rs.minTier, Math.min(rs.maxTier, Math.round(rs.minTier + (tier / 10) * (rs.maxTier - rs.minTier))));
+}
+
+export function buildTemplate(rs: Ruleset, t: Template): Encounter {
+  let enc = createEncounter(rs, t.name);
+  const ids: Record<string, string> = { entry: enc.nodes[0]!.id };
+  for (const [key, type, parent, partial = {}] of t.specs) {
+    if (!rs.nodeTypes.includes(type)) continue;
+    const { guardKeys, ...rest } = partial;
+    const r = addNode(enc, type, {
+      ...rest,
+      tier: scaleTier(rs, rest.tier ?? 0),
+      parentId: ids[parent] ?? ids.entry,
+      guards: (guardKeys ?? []).map((k) => ids[k]).filter((x): x is string => !!x),
+    });
+    enc = r.encounter;
+    ids[key] = r.node.id;
+  }
+  enc = layoutTree(enc);
+  return {
+    ...enc,
+    description: t.description,
+    ...(t.tutorial ? { tutorial: true } : {}),
+    settings: { ...(t.settings ?? {}) },
+    failureThreshold: t.failureThreshold ?? enc.failureThreshold,
+  };
+}
+
+export const TUTORIAL_NAME = 'Tutorial: Training Sim';
+
+export const TEMPLATES: Template[] = [
+  {
+    id: 'tutorial',
+    name: TUTORIAL_NAME,
+    tutorial: true,
+    description: 'A tiny practice network with step-by-step instructions on the run screen. Start here.',
+    specs: [
+      ['welcome', 'data', 'entry', { name: 'Read Me', locked: false, visibleAtStart: true, content: 'Welcome, trainee. Hack the Training Folder to see what is inside. Somewhere in there is a password.' }],
+      ['folder', 'directory', 'entry', { name: 'Training Folder', tier: 0 }],
+      ['note', 'data', 'folder', { name: 'Sticky Note', tier: 0, content: 'Vault password: orchid\n(Type it into the password box on the Vault.)' }],
+      ['vault', 'data', 'folder', { name: 'Vault', tier: 4, password: 'orchid', content: 'You got in with the password, no roll needed. Passwords skip the check entirely.' }],
+      ['alarm', 'alarm', 'folder', { name: 'Practice Alarm', tier: 0, variant: 'silent', guardKeys: ['vault'] }],
+      ['fw', 'firewall', 'entry', { name: 'Training Firewall', tier: 0 }],
+      ['door', 'control', 'fw', { name: 'Training Room Door', tier: 1, variant: 'door', content: 'The training room door slides open. Training complete!' }],
+    ],
+  },
+  {
+    id: 'datapad',
+    name: 'Personal Datapad',
+    description: 'Four nodes and one password. A quick hack for a few minutes of play.',
+    specs: [
+      ['home', 'directory', 'entry', { name: 'Home Screen', tier: 1 }],
+      ['msgs', 'data', 'home', { name: 'Messages', tier: 1, content: 'Meet at the docks, berth 9, after second shift. Bring the chip.' }],
+      ['photos', 'data', 'home', { name: 'Photos', tier: 1, content: 'Holo-stills of a warehouse door. A keypad code is scrawled on the wall: 4471.' }],
+      ['secure', 'data', 'home', { name: 'Secure Notes', tier: 2, password: '4471', content: 'Account numbers and a list of names with ticks beside them.' }],
+      ['lock', 'lockout', 'home', { name: 'Pad Lockout', tier: 1 }],
+    ],
+  },
+  {
+    id: 'office',
+    name: 'Corporate Office',
+    description: 'A mid-level company network: a firewall, a Security Daemon, files worth stealing, cameras and an alarm.',
+    specs: [
+      ['public', 'directory', 'entry', { name: 'Public Portal', tier: 1, content: 'Welcome to Halvorsen Logistics.' }],
+      ['news', 'data', 'public', { name: 'Company News', tier: 0, content: 'Quarterly results are up. Audit next week.' }],
+      ['fw', 'firewall', 'entry', { name: 'Corporate Firewall', tier: 3 }],
+      ['daemon', 'security', 'fw', { name: 'Security Daemon', tier: 3 }],
+      ['hr', 'directory', 'fw', { name: 'HR Records', tier: 2 }],
+      ['staff', 'data', 'hr', { name: 'Staff List', tier: 2, content: 'Security chief: R. Okonkwo. Night shift: two guards, rounds every 20 minutes.' }],
+      ['exec', 'data', 'hr', { name: 'Executive Memo', tier: 3, membersOnly: true, content: 'Shred the audit files before Friday.' }],
+      ['facilities', 'directory', 'fw', { name: 'Facilities', tier: 3 }],
+      ['cams', 'control', 'facilities', { name: 'Security Cameras', tier: 3, variant: 'camera', content: 'The cameras loop old footage.' }],
+      ['doors', 'control', 'facilities', { name: 'Office Doors', tier: 3, variant: 'door', content: 'Every office door unlocks.' }],
+      ['alarm', 'alarm', 'facilities', { name: 'Building Alarm', tier: 3, variant: 'siren' }],
+      ['finance', 'directory', 'fw', { name: 'Finance', tier: 4 }],
+      ['ledger', 'data', 'finance', { name: 'Real Ledger', tier: 4, content: 'Two sets of books. The second one shows the missing 2 million credits.' }],
+      ['wipe', 'wipe', 'finance', { name: 'Purge Protocol', tier: 3, trigger: 'threshold', guardKeys: ['ledger'] }],
+    ],
+  },
+  {
+    id: 'starship',
+    name: 'Starship Systems',
+    description: 'Hack a ship from the inside: doors, turrets, engines and life support, guarded by a trace and attack software.',
+    settings: { connection: 'shallow' },
+    specs: [
+      ['crew', 'directory', 'entry', { name: 'Crew Net', tier: 2 }],
+      ['manifest', 'data', 'crew', { name: 'Passenger Manifest', tier: 2, content: 'Twelve passengers. Cabin 4 is listed as "cargo".' }],
+      ['log', 'data', 'crew', { name: "Captain's Log", tier: 3, content: 'We do not stop at the checkpoint. Whatever happens.' }],
+      ['fw', 'firewall', 'entry', { name: 'Bridge Firewall', tier: 5 }],
+      ['ops', 'directory', 'fw', { name: 'Ship Operations', tier: 5 }],
+      ['doors', 'control', 'ops', { name: 'Blast Doors', tier: 5, variant: 'door', content: 'The blast doors between decks seal or open on command.' }],
+      ['turret', 'control', 'ops', { name: 'Point Defence Turret', tier: 6, variant: 'turret', content: 'The turret powers down and stows.' }],
+      ['engines', 'control', 'ops', { name: 'Engine Control', tier: 6, variant: 'ship', content: 'Engines cut to idle. The ship drifts.' }],
+      ['life', 'control', 'ops', { name: 'Life Support', tier: 5, variant: 'generic', content: 'Air scrubbers on one deck can be switched off or on.' }],
+      ['trace', 'trace', 'ops', { name: 'Intrusion Trace', tier: 5, variant: 'located' }],
+      ['ice', 'threat', 'ops', { name: 'Sentinel ICE', tier: 5, guardKeys: ['engines', 'turret'] }],
+      ['root', 'root', 'fw', { name: 'Ship Core', tier: 5 }],
+    ],
+  },
+  {
+    id: 'blacksite',
+    name: 'Military Black Site',
+    description: 'A hard, layered network for experienced hackers: two firewalls, concealed data, a fake shell, feedback and a purge.',
+    failureThreshold: 4,
+    specs: [
+      ['gate', 'directory', 'entry', { name: 'Gate Terminal', tier: 4 }],
+      ['roster', 'data', 'gate', { name: 'Guard Roster', tier: 4, content: 'Shift change at 0300. Gate 2 is short-staffed.' }],
+      ['fw1', 'firewall', 'entry', { name: 'Outer Firewall', tier: 6 }],
+      ['daemon', 'security', 'fw1', { name: 'Watch Daemon', tier: 6 }],
+      ['feedback', 'feedback', 'fw1', { name: 'Feedback Loop', tier: 6 }],
+      ['fw2', 'firewall', 'fw1', { name: 'Inner Firewall', tier: 7 }],
+      ['research', 'directory', 'fw2', { name: 'Research', tier: 7 }],
+      ['project', 'data', 'research', { name: 'Project Lantern', tier: 7, content: 'Subject 9 shows esper resonance beyond safe limits. Containment holding.' }],
+      ['hidden', 'data', 'research', { name: 'Off-Book Files', tier: 8, hidden: true, content: 'Transfer orders for Subject 9. Destination: unlisted orbital.' }],
+      ['shell', 'fake-shell', 'research', { name: 'Decoy Archive', tier: 7, guardKeys: ['project'], content: 'Agricultural yield studies, 2nd quarter.' }],
+      ['purge', 'wipe', 'research', { name: 'Purge Protocol', tier: 7, trigger: 'threshold' }],
+      ['reveal', 'reveal', 'fw2', { name: 'Sensor Sweep', tier: 6 }],
+      ['security', 'directory', 'fw2', { name: 'Base Security', tier: 7 }],
+      ['turrets', 'control', 'security', { name: 'Perimeter Turrets', tier: 8, variant: 'turret', content: 'The perimeter turrets stand down.' }],
+      ['drone', 'alarm', 'security', { name: 'Drone Response', tier: 7, variant: 'drone' }],
+      ['hunter', 'threat', 'security', { name: 'Hunter-Killer ICE', tier: 7, guardKeys: ['turrets'] }],
+    ],
+  },
+];

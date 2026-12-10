@@ -71,6 +71,9 @@ export function App() {
         <label className="check">
           <input type="checkbox" checked={prefs.scanlines} onChange={(e) => setPref({ scanlines: e.target.checked })} /> Scanlines
         </label>
+        <label className="check" title="Terminal beeps, alarms and trace ticks">
+          <input type="checkbox" checked={prefs.sound} onChange={(e) => setPref({ sound: e.target.checked })} /> Sound
+        </label>
         <label className="check">
           <input type="checkbox" checked={prefs.reduceMotion} onChange={(e) => setPref({ reduceMotion: e.target.checked })} /> Reduce motion
         </label>

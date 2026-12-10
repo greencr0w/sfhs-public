@@ -8,6 +8,7 @@ import { TerminalLog } from '../components/TerminalLog';
 import type { Controller } from '../controller';
 import { Icon, iconFor } from '../icons';
 import { TYPE_LABEL } from '../labels';
+import { playFor } from '../sound';
 import type { Prefs } from '../storage';
 
 const ABILITY: Record<string, string> = { Str: 'Strength', Dex: 'Dexterity', Con: 'Constitution', Int: 'Intelligence', Wis: 'Wisdom', Cha: 'Charisma' };
@@ -45,12 +46,15 @@ export function Console({
   prefs,
   toolbarExtra,
   sideExtra,
+  coach,
 }: {
   ctl: Controller;
   ruleset: Ruleset;
   prefs: Prefs;
   toolbarExtra?: React.ReactNode;
   sideExtra?: React.ReactNode;
+  /** Tutorial panel, given what is selected. */
+  coach?: (view: View, selected: string | null) => React.ReactNode;
 }) {
   const { view, gm, dispatch } = ctl;
   const [selected, setSelected] = useState<string | null>(null);
@@ -65,6 +69,7 @@ export function Console({
   useEffect(() => {
     const fresh = view.log.filter((l) => l.id > lastLogId.current);
     lastLogId.current = view.log.at(-1)?.id ?? lastLogId.current;
+    if (prefs.sound && fresh.length) playFor(fresh.map((l) => l.event));
     const hit = [...fresh].reverse().find((l) => (l.event === 'hack-success' || l.event === 'hack-failure') && l.nodeId);
     if (!hit) return;
     setFlash({ id: hit.nodeId!, kind: hit.event === 'hack-success' ? 'success' : 'failure' });
@@ -207,6 +212,7 @@ export function Console({
         <NetworkMap items={items} selectedId={selected} onSelect={setSelected} />
         <aside className="side">
           <div className="inspector">
+            {coach?.(view, selected)}
             {!ctl.fixedActor && view.hackers.length > 1 && (
               <label className="field field--inline">
                 Acting as

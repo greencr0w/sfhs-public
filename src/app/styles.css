@@ -233,3 +233,7 @@ details.panel summary { cursor: pointer; font-family: var(--mono); font-size: 1.
 .prose dt { font-family: var(--mono); font-size: 1.2rem; margin-top: 0.5rem; }
 .prose dd { margin: 0 0 0.3rem 1rem; color: var(--green-dim); }
 .prose li { margin: 0.25rem 0; }
+.coach { border: 1px solid var(--cyan); padding: 0.5rem 0.8rem; margin-bottom: 0.8rem; background: #021317; color: var(--cyan); }
+.coach p { margin: 0.4rem 0; color: #bff5ff; }
+.coach .row { display: flex; align-items: center; gap: 0.5rem; }
+.templates { margin-top: 1.5rem; }

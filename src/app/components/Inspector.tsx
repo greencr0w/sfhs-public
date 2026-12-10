@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { getSetting, isCountermeasure, NODE_CATEGORY } from '../../engine';
+import { api } from '../api';
+import { useAuth } from '../session-store';
 import type { Encounter, NetNode, NodePatch, Ruleset, TrapTrigger } from '../../engine';
 import { Icon, iconFor } from '../icons';
 import { TYPE_LABEL } from '../labels';
@@ -278,6 +281,10 @@ export function EncounterSettings({
         Name
         <input value={encounter.name} onChange={(e) => onChange({ name: e.target.value })} />
       </label>
+      <label className="field">
+        Description <span className="hint">(optional; shown when you share it as a template)</span>
+        <textarea rows={2} value={encounter.description ?? ''} onChange={(e) => onChange({ description: e.target.value })} />
+      </label>
       <p className="readout">
         Rules: {ruleset.name} (v{ruleset.version})
       </p>
@@ -330,6 +337,36 @@ export function EncounterSettings({
         );
       })}
       <p className="hint">Select a node to edit it. Drag from a node's bottom dot to another node's top dot to make it that node's parent.</p>
+      <ShareTemplate encounter={encounter} />
+    </div>
+  );
+}
+
+/** Publishes a copy of this network to the server's shared template library. */
+function ShareTemplate({ encounter }: { encounter: Encounter }) {
+  const auth = useAuth();
+  const [state, setState] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  if (!auth.me) return null;
+  return (
+    <div className="stack">
+      <h3>Share as a template</h3>
+      <p className="hint">
+        Everyone with an account on this server can then start a copy from the library. Remove passwords or secrets you don't want other GMs to see.
+      </p>
+      <button
+        className="btn"
+        onClick={async () => {
+          try {
+            await api.shareTemplate(encounter, encounter.name, encounter.description ?? '');
+            setState({ kind: 'ok', text: `Shared "${encounter.name}". Later edits here are not shared; share again to publish a new version.` });
+          } catch (e) {
+            setState({ kind: 'error', text: (e as Error).message });
+          }
+        }}
+      >
+        Share "{encounter.name}"
+      </button>
+      {state && <p className={state.kind === 'error' ? 'banner banner--error' : 'hint'}>{state.text}</p>}
     </div>
   );
 }

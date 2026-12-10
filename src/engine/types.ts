@@ -131,6 +131,10 @@ export interface Encounter {
   showDcsToPlayers: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Short GM-facing description (templates). */
+  description?: string;
+  /** Show the step-by-step tutorial on the run screen. */
+  tutorial?: boolean;
 }
 
 export type RollMode = 'normal' | 'advantage' | 'disadvantage';

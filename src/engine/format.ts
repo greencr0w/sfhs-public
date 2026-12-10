@@ -131,6 +131,8 @@ export function readEncounter(raw: unknown): Encounter {
     showDcsToPlayers: bool(m.showDcsToPlayers, 'showDcsToPlayers', false),
     createdAt: typeof m.createdAt === 'string' ? m.createdAt : now,
     updatedAt: typeof m.updatedAt === 'string' ? m.updatedAt : now,
+    ...(typeof m.description === 'string' && m.description ? { description: m.description.slice(0, 2000) } : {}),
+    ...(m.tutorial === true ? { tutorial: true } : {}),
   };
   const problems = validateGraph(enc);
   if (problems.length) throw new ImportError(`"${enc.name}" is not a valid network: ${problems.join('; ')}`);
