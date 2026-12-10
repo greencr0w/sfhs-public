@@ -216,3 +216,20 @@ describe('Esper Genesis MTG device-rating preset', async () => {
     expect(Math.max(...enc.nodes.map((n) => n.tier))).toBeLessThanOrEqual(4);
   });
 });
+
+describe('media links in files', async () => {
+  const { splitLinks, mediaKind } = await import('../src/app/components/FileText');
+  it('finds https links and leaves trailing punctuation out', () => {
+    expect(splitLinks('See https://x.test/a.png. Then http://no.test')).toEqual([
+      { text: 'See ' },
+      { url: 'https://x.test/a.png' },
+      { text: '. Then http://no.test' },
+    ]);
+  });
+  it('knows pictures, audio and video by extension', () => {
+    expect(mediaKind('https://x.test/a.JPG?w=2')).toBe('image');
+    expect(mediaKind('https://x.test/a.mp3')).toBe('audio');
+    expect(mediaKind('https://x.test/a.webm')).toBe('video');
+    expect(mediaKind('https://x.test/page')).toBeNull();
+  });
+});

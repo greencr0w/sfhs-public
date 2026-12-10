@@ -5,6 +5,7 @@ import type { Action, Approach, CheckInput, ConnectionType, HackerState, Ruleset
 import { ActingHacker, CheckForm, SecretRolls } from '../components/HackPanel';
 import { NetworkMap } from '../components/NetworkMap';
 import type { MapItem } from '../components/NetworkMap';
+import { FileText } from '../components/FileText';
 import { TerminalLog } from '../components/TerminalLog';
 import type { Controller } from '../controller';
 import { Icon, iconFor } from '../icons';
@@ -285,7 +286,7 @@ export function Console({
                 {view.copied.map((c) => (
                   <div key={c.id}>
                     <h3>{c.name}</h3>
-                    <pre className="file">{c.content}</pre>
+                    <FileText text={c.content} />
                   </div>
                 ))}
               </details>
@@ -550,7 +551,7 @@ function NodePanel({
 
       {node.unlocked && !node.erased && (
         <>
-          {node.content !== undefined && <pre className="file">{node.content}</pre>}
+          {node.content !== undefined && <FileText text={node.content} />}
           {canAct && node.type === 'control' && (
             <button className="btn btn--primary" onClick={act.use}>
               Operate {node.name}
@@ -705,10 +706,10 @@ function NodePanel({
           {node.gm.decoyOf && node.gm.content && (
             <>
               <p className="hint">Real content:</p>
-              <pre className="file">{node.gm.content}</pre>
+              <FileText text={node.gm.content} />
             </>
           )}
-          {!node.unlocked && node.gm.content && !node.gm.decoyOf && <pre className="file">{node.gm.content}</pre>}
+          {!node.unlocked && node.gm.content && !node.gm.decoyOf && <FileText text={node.gm.content} />}
           <div className="btn-row">
             {node.type !== 'entry' && (
               <>

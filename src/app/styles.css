@@ -248,3 +248,6 @@ details.panel summary { cursor: pointer; font-family: var(--mono); font-size: 1.
   .seg label { padding: 0.35rem 0; }
   input, select, textarea { font-size: 16px; }
 }
+.file a { color: var(--cyan); word-break: break-all; }
+.file-media { display: block; max-width: 100%; max-height: 360px; margin: 0.4rem 0; border: 1px solid var(--line); }
+audio.file-media { width: 100%; }

@@ -6,9 +6,15 @@ An unofficial hacking simulator for **Esper Genesis** (5e sci-fi), built in the 
 
 This repository is a fork of [liam027/sfhs-public](https://github.com/liam027/sfhs-public). The 2020 code sample that was here has been replaced by a new build; the original files are still in the git history and in the original repository.
 
-## Status: alpha (stages 1 to 3: table mode and online play)
+## Status: beta (stages 1 to 5 of the build plan)
 
-Table mode runs on one device (with an optional second window for players). Online play runs through the included server. Press **Demo network** in the library for a ready-made network that uses every node type, and see **Help** in the app for a step-by-step guide for GMs and players.
+Table mode runs on one device (with an optional second window for players). Online play runs through the included server. New GMs press **Start tutorial** in the library; **Help** in the app is a step-by-step guide for GMs and players.
+
+- **Templates and tutorial.** Start from a template (Tutorial, Personal Datapad, Corporate Office, Starship Systems, Military Black Site, or the demo that uses every node type). The tutorial network coaches a first-time GM through their first hack on the run screen. Signed-in GMs can share networks as templates with everyone on their server.
+- **Game systems.** Esper Genesis (homebrew per the build plan), Esper Genesis with the Master Technician's Guide device ratings (0 to 4, DC 10 + firewall + rating), and Starfinder 1st edition (DC 13 + 4 × tier, root at +20, no advantage).
+- **Dynamic Hacking (optional).** A lead hacker with three approaches (Hack, Deceive, Process), support hackers who assist to lower DCs, CP loss from countermeasures and a penalty at half CP. **Class options (optional):** Cybermancer/Technomancer and Engineer/Mechanic abilities.
+- **Media in files.** https links to pictures, audio and video show in place.
+- **Sound, offline install, phones and tablets.** Web Audio effects with a switch; installable as an app, with table mode working offline; layouts for phones and tablets.
 
 - **Network editor.** All node types: Entry, Directory, Firewall, Root; Data, Control (door, camera, turret, robot, ship, generic), Security Daemon, Skill/tool checks; countermeasures (Alarm, Feedback, Shockgrid, Lockout, Purge Protocol, Trace, Fake Shell, Threat); specials (Reveal, Diagnose, Search). Drag to link parents, grid snap, passwords, concealed and members-only nodes, what each countermeasure guards and when it fires.
 - **Hacking.** Rolls 1d20 or 2d20 with advantage or disadvantage, or the player types their total. Situation modifiers (credentials, physical port, both proficiencies, Master Hacker, rushing, poor relay, Feedback) change the DC or the roll; advantage and disadvantage cancel out.
@@ -20,7 +26,7 @@ Table mode runs on one device (with an optional second window for players). Onli
 - **Saving.** Autosave, last 10 versions, export/import with validation, backup reminder.
 - **Online play.** Accounts by invite link (the first person to sign in becomes the admin; the admin can make password reset links). Signed-in GMs' networks sync to the server, newest edit wins, with the last 10 versions kept. On the run screen, **Play online** opens a room with a six-letter code. Players choose **Join** and enter the code; they start as spectators and the GM makes them hackers from the room panel. Everyone sees changes live. The server checks every action against the person's role, so spectators can't act and hackers can't use GM controls. **Secret rolls**: the server rolls for hackers (their typed totals are ignored) and players see only ACCESS GRANTED or DENIED in the log. The server only ever sends players the filtered player view.
 
-Coming next: templates, tutorial, sound and offline install (stage 4).
+Still open: proof of the original CC BY-SA notice (the creator has been asked), stand-in icons for Investigation, Fake Shell and Threat, and playtesting the homebrew numbers.
 
 ## Esper Genesis rules used
 
@@ -45,7 +51,7 @@ A Firewall's DC is its tier DC + 2 and a Root node's is the root DC. While a Sec
 ```
 src/engine/      Game-neutral rules core: network graph, sessions, discovery, failure counter,
                  player view (what players may see), export/import with validation
-src/rulesets/    One module per game system. esper-genesis/ ships first; Starfinder 1e is planned
+src/rulesets/    One module per game system: esper-genesis/, esper-genesis-mtg/, starfinder-1e/
 src/app/         React app: library, editor, GM run screen, player view, icons, styles
 server/src/      Online-play server: accounts (scrypt, cookie sessions), invites, network sync with
                  versions, rooms over WebSockets, SQLite storage (node:sqlite), nightly backups

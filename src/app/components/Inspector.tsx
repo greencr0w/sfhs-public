@@ -255,6 +255,7 @@ export function NodeInspector({
       <label className="field">
         {contentLabel(node)}
         <textarea rows={node.type === 'data' || node.type === 'fake-shell' ? 8 : 3} value={node.content} onChange={(e) => onChange({ content: e.target.value })} />
+        <span className="hint">Paste https:// links to pictures (.png, .jpg, .gif, .webp), audio (.mp3, .ogg) or video (.mp4, .webm) to show them in the file.</span>
       </label>
       {!isEntry && (
         <button className="btn btn--danger" onClick={onDelete}>

@@ -14,24 +14,14 @@ export function Help() {
         </p>
 
         <h2>Try it in two minutes (GM)</h2>
-        <ol>
-          <li>
-            On the <a href="#/">Networks</a> page, press <strong>Demo network</strong>. The editor opens with a ready-made network.
-          </li>
-          <li>
-            Press <strong>Run ▶</strong>. This is the GM screen: you see everything, including traps players can't see (dimmed, with a crossed eye).
-          </li>
-          <li>
-            Open <strong>Hackers</strong> on the right and set your player's Int modifier and proficiency bonus.
-          </li>
-          <li>
-            Click <strong>Lobby Kiosk</strong> and press <strong>Roll 1d20</strong>. Success opens it and shows what's inside; failure counts towards the
-            failure limit.
-          </li>
-          <li>
-            Press <strong>Player window</strong> to open the players' view, which shows only what they've found. Put it on a second screen or a TV.
-          </li>
-        </ol>
+        <p>
+          On the <a href="#/">Networks</a> page, press <strong>Start tutorial</strong>. A practice network opens on the GM screen with step-by-step
+          instructions: pick a node, hack it, read a file, use a password, operate a door, and open the Player window.
+        </p>
+        <p>
+          After that, try a template (Personal Datapad for a quick hack, Corporate Office, Starship Systems or Military Black Site), or the big demo
+          network that uses every node type. Templates open in the editor so you can change anything, then press <strong>Run ▶</strong>.
+        </p>
 
         <h2>Playing online</h2>
         {auth.server ? (
@@ -86,6 +76,47 @@ export function Help() {
           <li>Your work saves by itself. Use Export now and then to keep a backup file.</li>
         </ul>
 
+        <h2>Optional rules</h2>
+        <p>Switch these on per network in the editor's Network settings (select empty space on the map to see them).</p>
+        <ul>
+          <li>
+            <strong>Dynamic Hacking.</strong> One lead hacker makes the checks; the others are support. The lead picks an approach for each node:{' '}
+            <em>Hack</em> (brute force; can win root), <em>Deceive</em> (only a miss by 5 or more sets off countermeasures) or <em>Process</em> (scan the
+            node to see what guards it and restore a little CP, without opening it). Support hackers press <em>Assist</em>: each success makes the lead's
+            next check 2 easier, up to 4. Countermeasures cost the hacker CP; at half CP checks are 2 harder; at 0 CP they're thrown out. The GM picks the
+            lead in the Hackers panel.
+          </li>
+          <li>
+            <strong>Class options.</strong> Give a hacker a class in the Hackers panel. Cybermancers (Technomancers in Starfinder) can spend a slot for an
+            easier check (tick it under Situation) or to restore CP. Engineers (Mechanics) can bypass a lockout by hand and patch in physically.
+          </li>
+          <li>
+            <strong>Rules.</strong> Pick the game when you make a network: Esper Genesis, Esper Genesis with the Master Technician's Guide device ratings
+            (ratings 0 to 4), or Starfinder 1st edition (DC 13 + 4 × tier, no advantage).
+          </li>
+        </ul>
+
+        <h2>Extras</h2>
+        <ul>
+          <li>
+            <strong>Pictures, audio and video in files.</strong> Paste an https:// link to a .png, .jpg, .gif, .mp3, .mp4 and so on into a file's text and it
+            shows in place when the file is opened.
+          </li>
+          <li>
+            <strong>Sound.</strong> Beeps, alarms and trace ticks. Switch it off with Sound in the top bar.
+          </li>
+          <li>
+            <strong>Install it.</strong> In Chrome or Edge use "Install app" in the address bar; on an iPhone or iPad use Share, then "Add to Home Screen".
+            Table mode then works without an internet connection.
+          </li>
+          {auth.server && (
+            <li>
+              <strong>Shared templates.</strong> Signed-in GMs can share a network with everyone on this server from the editor ("Share as a template");
+              it then appears under "Shared on this server" in the library.
+            </li>
+          )}
+        </ul>
+
         <h2>Words you'll see</h2>
         <dl>
           <dt>DC</dt>
@@ -95,7 +126,7 @@ export function Help() {
           <dt>Root</dt>
           <dd>Full control: modules and countermeasures open without checks. Hack the Root node, or beat a node's DC by a wide margin.</dd>
           <dt>Security Daemon</dt>
-          <dd>While active, every other DC is +2. Hacking it removes the bonus and gives member rank.</dd>
+          <dd>While active, every other DC is higher (+2 in Esper Genesis; its tier in Starfinder). Hacking it removes the bonus and gives member rank.</dd>
           <dt>CP</dt>
           <dd>Persona points: the hacker's health in the network. Threats damage CP; at 0 the hacker crashes out.</dd>
           <dt>Round</dt>
