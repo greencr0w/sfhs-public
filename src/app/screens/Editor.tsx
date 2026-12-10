@@ -97,7 +97,7 @@ export function Editor({ encounter, ruleset }: { encounter: Encounter; ruleset: 
         <button
           className="btn"
           onClick={() => {
-            download(`${slug(encounter.name)}.eghs.json`, exportEncounter(encounter));
+            download(`${slug(encounter.name)}.genesis-terminal.json`, exportEncounter(encounter));
             markExported();
           }}
         >

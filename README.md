@@ -1,8 +1,8 @@
-# EG Hacking Sim (working title)
+# Genesis Terminal
 
 An unofficial hacking simulator for **Esper Genesis** (5e sci-fi), built in the spirit of the original **Starfinder Hacking Simulator** by Liam Harland. The GM builds a network of nodes; players hack their way through it on a green-screen terminal.
 
-> The name is a working title. Unofficial fan tool, not affiliated with or endorsed by the publishers of Esper Genesis or Starfinder.
+> Unofficial fan tool, not affiliated with or endorsed by the publishers of Esper Genesis or Starfinder.
 
 This repository is a fork of [liam027/sfhs-public](https://github.com/liam027/sfhs-public). The 2020 code sample that was here has been replaced by a new build; the original files are still in the git history and in the original repository.
 

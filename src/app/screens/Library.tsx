@@ -32,7 +32,7 @@ export function Library({ encounters }: { encounters: Encounter[] }) {
   };
 
   const exportAll = () => {
-    download(`eghs-library-${new Date().toISOString().slice(0, 10)}.json`, exportLibrary(encounters));
+    download(`genesis-terminal-library-${new Date().toISOString().slice(0, 10)}.json`, exportLibrary(encounters));
     markExported();
   };
 
