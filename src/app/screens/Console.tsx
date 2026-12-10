@@ -389,8 +389,8 @@ function Alerts({
             <CheckForm ruleset={ruleset} title="Bypass lockout" check={ruleset.checks.lockoutBypass} dc={view.lockout.dc} onSubmit={act.lockoutBypass} />
           </details>}
           {canAct && view.classOptions && hacker?.cls === 'engineer' && (
-            <button className="btn" onClick={act.engineerBypass} title="Engineer: bypass the hardware lockout by hand">
-              Engineer: bypass by hand
+            <button className="btn" onClick={act.engineerBypass} title="Bypass the hardware lockout by hand">
+              {(ruleset.classNames ?? { engineer: 'Engineer' }).engineer}: bypass by hand
             </button>
           )}
           {gm && (
@@ -472,7 +472,7 @@ function Alerts({
       ))}
       {canAct && hacker?.feedback && (
         <div className="alert alert--warn">
-          <strong>FEEDBACK</strong> {hacker.name} has disadvantage on Computers checks.
+          <strong>FEEDBACK</strong> {hacker.name}'s Computers checks are harder until the feedback is cleansed.
           <details>
             <summary>Cleanse (one action)</summary>
             <CheckForm ruleset={ruleset} title="Cleanse feedback" check={ruleset.checks.cleanse} dc={view.showDcs ? hacker.feedbackDc : undefined} onSubmit={act.cleanse} />
@@ -763,6 +763,7 @@ function Hackers({
   actorId?: string;
   onRestore(id: string): void;
 }) {
+  const classNames = ruleset.classNames ?? { cybermancer: 'Cybermancer', engineer: 'Engineer' };
   return (
     <details className="panel" open>
       <summary>
@@ -782,11 +783,11 @@ function Hackers({
                 <span className={h.status === 'connected' ? 'hint' : 'chip chip--danger'}>{h.status}</span>
                 {h.feedback && <span className="chip chip--warn">FEEDBACK</span>}
                 {view.dynamic && <span className={`chip ${h.id === view.leadId ? 'chip--good' : ''}`}>{h.id === view.leadId ? 'LEAD' : 'SUPPORT'}</span>}
-                {view.classOptions && h.cls && <span className="chip">{h.cls === 'cybermancer' ? 'Cybermancer' : 'Engineer'}</span>}
+                {view.classOptions && h.cls && <span className="chip">{classNames[h.cls]}</span>}
               </div>
               {view.classOptions && h.cls === 'cybermancer' && h.status === 'connected' && (gm || h.id === actorId) && (
-                <button className="btn" onClick={() => onRestore(h.id)} title="Spend a talent slot: restore 1d8 + Int CP">
-                  Talent: restore CP
+                <button className="btn" onClick={() => onRestore(h.id)} title="Spend a talent or spell slot: restore 1d8 + Int CP">
+                  {classNames.cybermancer}: restore CP
                 </button>
               )}
               <div className={`cpbar ${h.cp === 0 ? 'zero' : pct <= 50 ? 'low' : ''}`} title={`CP ${h.cp}/${h.maxCp}`}>
@@ -801,7 +802,7 @@ function Hackers({
                     Int <input type="number" value={h.intMod} onChange={(e) => onUpdate(h.id, { intMod: Number(e.target.value) || 0 })} />
                   </label>
                   <label>
-                    Prof <input type="number" value={h.proficiency} onChange={(e) => onUpdate(h.id, { proficiency: Number(e.target.value) || 0 })} />
+                    {ruleset.proficiencyLabel ?? 'Prof'} <input type="number" value={h.proficiency} onChange={(e) => onUpdate(h.id, { proficiency: Number(e.target.value) || 0 })} />
                   </label>
                   <label>
                     CP <input type="number" value={h.cp} onChange={(e) => onUpdate(h.id, { cp: Number(e.target.value) || 0 })} />
@@ -824,8 +825,8 @@ function Hackers({
                   {view.classOptions && (
                     <select aria-label={`Class for ${h.name}`} value={h.cls ?? ''} onChange={(e) => onUpdate(h.id, { cls: (e.target.value || null) as HackerState['cls'] })}>
                       <option value="">No class option</option>
-                      <option value="cybermancer">Cybermancer</option>
-                      <option value="engineer">Engineer</option>
+                      <option value="cybermancer">{classNames.cybermancer}</option>
+                      <option value="engineer">{classNames.engineer}</option>
                     </select>
                   )}
                   {view.hackers.length > 1 && (

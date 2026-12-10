@@ -160,3 +160,59 @@ describe('class options', () => {
     ).toThrow(ActionError);
   });
 });
+
+describe('Starfinder 1e ruleset', async () => {
+  const { starfinder1e: sf } = await import('../src/rulesets/starfinder-1e');
+  const { createEncounter } = await import('../src/engine');
+
+  it('uses DC 13 + 4 x tier, with tier 0 at 10, firewalls +2 and root at +20', () => {
+    expect(sf.tierDc(0)).toBe(10);
+    expect(sf.tierDc(1)).toBe(17);
+    expect(sf.tierDc(10)).toBe(53);
+    const enc = createEncounter(sf);
+    const fw = addNode(enc, 'firewall', { tier: 3 }).node;
+    const root = addNode(enc, 'root', { tier: 3 }).node;
+    expect(sf.nodeDc(fw, { encounter: enc })).toBe(27);
+    expect(sf.nodeDc(root, { encounter: enc })).toBe(45);
+  });
+
+  it('adds the Security node tier to every other DC until it is hacked', () => {
+    let enc = createEncounter(sf);
+    const sec = addNode(enc, 'security', { tier: 4, locked: true });
+    enc = sec.encounter;
+    const dir = addNode(enc, 'directory', { tier: 1 });
+    enc = dir.encounter;
+    const s = startSession(enc, sf);
+    expect(sf.nodeDc(dir.node, { encounter: enc, session: s })).toBe(21);
+    const hacked = attemptHack(enc, s, sf, sec.node.id, total(99)).session;
+    expect(sf.nodeDc(dir.node, { encounter: enc, session: hacked })).toBe(17);
+  });
+
+  it('rolls one d20 whatever the mode, and has no advantage modifiers', () => {
+    expect(sf.diceForMode('advantage')).toBe(1);
+    expect(sf.totalFromDice([7], 5, 'advantage')).toBe(12);
+    expect(sf.modifiers(createEncounter(sf)).every((m) => m.mode === null)).toBe(true);
+    expect(sf.rollModes).toBe(false);
+  });
+
+  it('works with every built-in template', async () => {
+    const { TEMPLATES, buildTemplate } = await import('../src/app/templates');
+    const { validateGraph } = await import('../src/engine');
+    for (const t of TEMPLATES) for (const rs of [eg, sf]) expect(validateGraph(buildTemplate(rs, t), rs)).toEqual([]);
+  });
+});
+
+describe('Esper Genesis MTG device-rating preset', async () => {
+  const { esperGenesisMtg: mtg } = await import('../src/rulesets/esper-genesis-mtg');
+  const { createEncounter } = await import('../src/engine');
+  it('uses DC 10 + firewall + rating for ratings 0 to 4', () => {
+    expect(mtg.tiers.map((t) => t.dc)).toEqual([11, 13, 16, 18, 20]);
+    const enc = createEncounter(mtg);
+    expect(mtg.nodeDc(addNode(enc, 'root', { tier: 2 }).node, { encounter: enc })).toBe(21);
+  });
+  it('scales template tiers into its 0 to 4 range', async () => {
+    const { TEMPLATES, buildTemplate } = await import('../src/app/templates');
+    const enc = buildTemplate(mtg, TEMPLATES.find((t) => t.id === 'blacksite')!);
+    expect(Math.max(...enc.nodes.map((n) => n.tier))).toBeLessThanOrEqual(4);
+  });
+});
