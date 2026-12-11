@@ -46,8 +46,8 @@ export function Credits() {
           , CC BY 3.0 unless marked CC0. Recoloured and renamed.
         </p>
         <pre className="file">{credits}</pre>
-        <h2>Font</h2>
-        <p>VT323 by Peter Hull, SIL Open Font License 1.1.</p>
+        <h2>Fonts</h2>
+        <p>VT323 by Peter Hull, Orbitron by Matt McInerney and Share Tech Mono by Carrois Apostrophe, all under the SIL Open Font License 1.1.</p>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-EG Hacking Sim (working title)
+Genesis Terminal
 Copyright (c) 2026 greencr0w and contributors.
 Based on the Starfinder Hacking Simulator by Liam Harland (liam027),
 https://github.com/liam027/sfhs-public, released by its creator under CC BY-SA 4.0.
@@ -19,7 +19,8 @@ Third-party material included in this repository keeps its own licence:
 - Icons in src/app/icons/ are from https://game-icons.net by the artists
   listed in src/app/icons/CREDITS.txt, under CC BY 3.0
   (https://creativecommons.org/licenses/by/3.0/) unless marked CC0.
-- The VT323 font (installed from npm as @fontsource/vt323) is by Peter Hull,
-  under the SIL Open Font License 1.1.
+- Fonts (installed from npm through Fontsource), all under the SIL Open Font
+  License 1.1: VT323 by Peter Hull, Orbitron by Matt McInerney, and
+  Share Tech Mono by Carrois Apostrophe.
 - Esper Genesis and Starfinder are the property of their publishers. This is
   an unofficial fan tool; the licence above covers only this project's own work.
