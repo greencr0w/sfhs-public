@@ -216,6 +216,8 @@ export interface HackerState {
   role?: 'lead' | 'support';
   /** Class options, when the network allows them. */
   cls?: HackerClass | null;
+  /** One check per round (online rooms): when this hacker last made a check. */
+  lastCheck?: { round: number; at: number };
 }
 
 export interface ThreatState {

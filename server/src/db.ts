@@ -64,6 +64,9 @@ export function openDb(dataDir: string): DB {
       created_at INTEGER NOT NULL
     );
   `);
+  // Added after release: one check per round, on by default.
+  const cols = db.prepare('PRAGMA table_info(rooms)').all() as { name: string }[];
+  if (!cols.some((c) => c.name === 'check_limit')) db.exec('ALTER TABLE rooms ADD COLUMN check_limit INTEGER NOT NULL DEFAULT 1');
   return db;
 }
 

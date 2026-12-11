@@ -45,6 +45,10 @@ export function Help() {
               <li>
                 Optional: tick <strong>Secret rolls</strong> so the server rolls for players and they see only ACCESS GRANTED or DENIED.
               </li>
+              <li>
+                <strong>One check per round</strong> is on by default: each hacker makes one check, then waits for you to press <strong>Next round</strong>. Untick it
+                for quick play outside combat.
+              </li>
             </ol>
             <h3>Players</h3>
             <ol>

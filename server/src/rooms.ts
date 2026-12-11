@@ -18,6 +18,8 @@ import type { DB } from './db';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const UNDO_DEPTH = 50;
+/** A wrong password costs nothing in the rules, so stop scripts from trying a dictionary. */
+export const PASSWORD_GAP_MS = 2000;
 
 export function newCode(): string {
   return Array.from({ length: 6 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
@@ -27,6 +29,7 @@ export function newCode(): string {
 export type RoomCommand =
   | { type: 'assign'; userId: number; hackerId: string | 'new' | null }
   | { type: 'secretRolls'; on: boolean }
+  | { type: 'checkLimit'; on: boolean }
   | { type: 'undo' }
   | { type: 'updateEncounter'; encounter: unknown };
 
@@ -48,6 +51,8 @@ export class Room {
   undo: Session[] = [];
   /** Everyone who has joined (so the GM can hand out roles to people who are offline for a moment). */
   known = new Map<number, string>();
+  /** When each person last entered a password, for the password throttle. */
+  private lastPassword = new Map<number, number>();
 
   constructor(
     public code: string,
@@ -58,6 +63,8 @@ export class Room {
     public assignments: Record<number, string>,
     public secretRolls: boolean,
     private db: DB,
+    /** One check per round for each hacker. */
+    public checkLimit = true,
   ) {}
 
   role(userId: number): Role {
@@ -80,7 +87,7 @@ export class Room {
   /** The state one person may see. Only the GM's copy holds secrets. */
   stateFor(user: User) {
     const role = this.role(user.id);
-    const view = buildView(this.encounter, this.session, this.ruleset, { gm: role === 'gm', secretRolls: this.secretRolls });
+    const view = buildView(this.encounter, this.session, this.ruleset, { gm: role === 'gm', secretRolls: this.secretRolls, oneCheckPerRound: this.checkLimit });
     return {
       t: 'state' as const,
       code: this.code,
@@ -88,6 +95,7 @@ export class Room {
       you: { userId: user.id, username: user.username, hackerId: role === 'hacker' ? this.assignments[user.id]! : null },
       ruleset: { id: this.ruleset.id, version: this.ruleset.version },
       secretRolls: this.secretRolls,
+      checkLimit: this.checkLimit,
       canUndo: role === 'gm' && this.undo.length > 0,
       members: this.members(),
       view,
@@ -112,9 +120,19 @@ export class Room {
     return conn;
   }
 
+  /**
+   * Hacker ids are reused (removing h3 then adding a hacker makes a new h3), so a
+   * role whose hacker is gone must be dropped, or its old player would take over
+   * the new hacker.
+   */
+  private pruneAssignments() {
+    for (const [uid, hid] of Object.entries(this.assignments)) if (!this.session.hackers[hid]) delete this.assignments[Number(uid)];
+  }
+
   private commit(next: Session) {
     this.undo = [...this.undo.slice(-(UNDO_DEPTH - 1)), this.session];
     this.session = next;
+    this.pruneAssignments();
     this.save();
     this.broadcast();
   }
@@ -122,10 +140,16 @@ export class Room {
   /** A game action from one person. The rules check what their role allows. */
   act(user: User, action: Action, gmActor?: string, now = Date.now()) {
     const role = this.role(user.id);
+    if (role === 'hacker' && action.type === 'password') {
+      const last = this.lastPassword.get(user.id) ?? -Infinity;
+      if (now - last < PASSWORD_GAP_MS) throw new ActionError('Wait a moment before trying another password');
+      this.lastPassword.set(user.id, now);
+    }
     const next = applyAction(this.encounter, this.session, this.ruleset, action, {
       role,
       actor: role === 'hacker' ? this.assignments[user.id] : typeof gmActor === 'string' ? gmActor : undefined,
       secretRolls: this.secretRolls,
+      oneCheckPerRound: this.checkLimit,
       now,
     });
     if (action.type === 'reset') this.undo = [];
@@ -152,9 +176,13 @@ export class Room {
       case 'secretRolls':
         this.secretRolls = !!cmd.on;
         break;
+      case 'checkLimit':
+        this.checkLimit = !!cmd.on;
+        break;
       case 'undo': {
         const prev = this.undo.pop();
         if (prev) this.session = prev;
+        this.pruneAssignments();
         break;
       }
       case 'updateEncounter': {
@@ -165,6 +193,7 @@ export class Room {
         if (problems.length) throw new ActionError(problems.join('; '));
         this.encounter = enc;
         this.session = reconcileSession(enc, this.session, this.ruleset);
+        this.pruneAssignments();
         break;
       }
       default:
@@ -186,8 +215,16 @@ export class Room {
 
   save() {
     this.db
-      .prepare('UPDATE rooms SET encounter = ?, session = ?, assignments = ?, secret_rolls = ?, updated_at = ? WHERE code = ?')
-      .run(JSON.stringify(this.encounter), JSON.stringify(this.session), JSON.stringify(this.assignments), this.secretRolls ? 1 : 0, Date.now(), this.code);
+      .prepare('UPDATE rooms SET encounter = ?, session = ?, assignments = ?, secret_rolls = ?, check_limit = ?, updated_at = ? WHERE code = ?')
+      .run(
+        JSON.stringify(this.encounter),
+        JSON.stringify(this.session),
+        JSON.stringify(this.assignments),
+        this.secretRolls ? 1 : 0,
+        this.checkLimit ? 1 : 0,
+        Date.now(),
+        this.code,
+      );
   }
 
   close() {
@@ -243,7 +280,7 @@ export class Rooms {
     const hit = this.live.get(c);
     if (hit) return hit;
     const row = this.db.prepare('SELECT * FROM rooms WHERE code = ?').get(c) as
-      | { code: string; owner_id: number; encounter: string; session: string; assignments: string; secret_rolls: number }
+      | { code: string; owner_id: number; encounter: string; session: string; assignments: string; secret_rolls: number; check_limit: number }
       | undefined;
     if (!row) return undefined;
     const enc = readEncounter(JSON.parse(row.encounter));
@@ -258,6 +295,7 @@ export class Rooms {
       JSON.parse(row.assignments) as Record<number, string>,
       !!row.secret_rolls,
       this.db,
+      row.check_limit !== 0,
     );
     const owner = this.db.prepare('SELECT username FROM users WHERE id = ?').get(row.owner_id) as { username: string } | undefined;
     room.known.set(row.owner_id, owner?.username ?? 'GM');

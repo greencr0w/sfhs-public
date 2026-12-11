@@ -92,10 +92,13 @@ describe('secret rolls', () => {
     const next = applyAction(enc, s, eg, { type: 'hack', nodeId: ids.dir!, check: total(3) }, { role: 'gm', actor: 'h1' });
     const gmLog = buildView(enc, next, eg, { gm: true, secretRolls: true }).log.at(-1)!;
     const playerLog = buildView(enc, next, eg, { gm: false, secretRolls: true }).log.at(-1)!;
-    const openLog = buildView(enc, next, eg, { gm: false, secretRolls: false }).log.at(-1)!;
+    const openLog = buildView({ ...enc, showDcsToPlayers: true }, next, eg, { gm: false, secretRolls: false }).log.at(-1)!;
+    // Open rolls but hidden DCs: "3 vs DC 13" would give the DC away.
+    const hiddenDcLog = buildView({ ...enc, showDcsToPlayers: false }, next, eg, { gm: false, secretRolls: false }).log.at(-1)!;
     expect(gmLog.text).toMatch(/\d/);
     expect(playerLog.text).toBe('ACCESS DENIED: dir.');
     expect(openLog.text).toBe(gmLog.text);
+    expect(hiddenDcLog.text).toBe('ACCESS DENIED: dir.');
     expect('publicText' in playerLog).toBe(false);
   });
 });
