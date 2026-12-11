@@ -1,7 +1,7 @@
 {
   "name": "genesis-terminal",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Genesis Terminal: unofficial hacking simulator for Esper Genesis, after the Starfinder Hacking Simulator.",
   "license": "CC-BY-SA-4.0",
   "type": "module",
