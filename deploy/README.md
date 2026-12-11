@@ -18,7 +18,7 @@ The image is built and published automatically to the GitHub Container Registry 
    ```
    If the pull says *denied* or *unauthorized*, the package is still private: see **Private image** below.
 4. **Point SWAG at it.** Download [`eghs.subdomain.conf.sample`](eghs.subdomain.conf.sample) to SWAG's `/config/nginx/proxy-confs/eghs.subdomain.conf`, set `server_name` to your subdomain, add the subdomain to SWAG's certificate (`SUBDOMAINS` setting) and to Cloudflare DNS, then `docker restart swag`.
-5. **Create the admin account.** Open the site and choose **Sign in**. The first account made becomes the admin, so do this straight away. Invite players from your account page.
+5. **Create the admin account.** Either set `GM_USERNAME` and `GM_PASSWORD` in `.env` before starting (see **Preset GM account** below), or open the site and choose **Sign in**: with no preset GM, the first account made becomes the admin, so do this straight away. Then make player accounts or invite links from your account page.
 6. **Check it.** Open `https://<subdomain>.<your domain>`. `docker inspect --format '{{.State.Health.Status}}' eghs` should say `healthy`.
 
 **Updating:** in the same folder, `docker compose pull && docker compose up -d`. The `eghs-data` volume survives updates. Run `docker image prune` now and then to remove old images.
@@ -46,7 +46,22 @@ echo <token> | docker login ghcr.io -u greencr0w --password-stdin
 
 **Backups:** the database (`eghs.db`) is on the `eghs-data` volume. The server writes a nightly copy to `backups/` on the same volume and keeps 7. Copy that folder off the machine now and then, for example `docker cp eghs:/data/backups ./eghs-backups`. **Export all** in the app still works as a second copy.
 
-**Forgotten passwords:** the admin opens their account page, picks the user and sends them the password reset link. If the admin forgets theirs, stop the container and delete the volume's `eghs.db` only as a last resort (it removes every account); restoring a backup is better.
+**Preset GM account:** set these in `.env` (or the container's environment) and the server makes that account an admin on every start:
+
+| Variable | What it does |
+| --- | --- |
+| `GM_USERNAME` | The GM's username. Leave it unset to keep the "first sign-in becomes admin" behaviour. |
+| `GM_PASSWORD` | The GM's password (8+ characters). In `.env`, wrap it in single quotes if it contains `$`, `#` or spaces. |
+| `GM_PASSWORD_HASH` | Instead of `GM_PASSWORD`: a hash, so the plain password isn't stored on the server. In `.env`, wrap it in single quotes. |
+| `GM_USERNAME_FILE`, `GM_PASSWORD_FILE`, `GM_PASSWORD_HASH_FILE` | Read the value from a file instead, for Docker secrets (see the comments in `docker-compose.yml`). |
+
+To make a hash: `docker run --rm -it ghcr.io/greencr0w/genesis-terminal node server/dist/server.mjs hash-password`, type the password and press Enter, then copy the line it prints. (From a source checkout: `npm run build:server && node server/dist/server.mjs hash-password`.)
+
+How it treats an existing database: if the username doesn't exist yet it is created as an admin, alongside any admin you already have. If it exists, it is made an admin, and if its password differs from the one configured, the password is replaced and its old sign-ins end. The environment always wins, so change the GM's password there rather than in the app. Remove the variables to stop managing the account; it keeps its last password. If a setting is wrong (say, a username with no password), the container stops and the log says why: `docker logs eghs`.
+
+**Player accounts with passwords:** on the account page, the admin can make a player account with a password under **Make a player account** (there's a **Generate** button for a random one) and hand out the username and password before the game. **Set password** next to a user replaces their password and signs them out everywhere. Invite links still work as before.
+
+**Forgotten passwords:** the admin opens their account page, picks the user and sends them the password reset link. If the admin forgets theirs, set `GM_USERNAME` (their username) and a new `GM_PASSWORD` in `.env` and run `docker compose up -d`. As a last resort, stop the container and delete the volume's `eghs.db` only as a last resort (it removes every account); restoring a backup is better.
 
 **Local test without SWAG:** no compose file needed.
 ```sh
