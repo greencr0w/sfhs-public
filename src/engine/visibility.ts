@@ -1,9 +1,11 @@
 import { getNode } from './encounter';
 import { attemptBlock, canRootOpen, canSearch, classOptions, daemonActive, dynamicHacking, guardedIds, leadId, nodeState } from './session';
+import { puzzleView } from './puzzle';
+import type { PuzzleView } from './puzzle';
 import { getSetting } from './ruleset';
 import type { Ruleset, SituationModifier } from './ruleset';
 import { isCountermeasure } from './types';
-import type { ConnectionType, Countdown, Encounter, HackerState, LogEntry, NodeType, Position, Session, ThreatState, TrapTrigger } from './types';
+import type { ConnectionType, Countdown, Encounter, HackerState, LogEntry, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
 
 /** GM-only facts about a node. Never present in a player's view. */
 export interface GmNodeInfo {
@@ -20,6 +22,8 @@ export interface GmNodeInfo {
   guards: string[];
   /** The real content (the player may be seeing decoy text). */
   content: string;
+  /** The whole puzzle, answer included. */
+  puzzle?: Puzzle;
 }
 
 /** One node as a viewer may see it. */
@@ -46,6 +50,8 @@ export interface ViewNode {
   erased: boolean;
   destroyed: boolean;
   threat?: ThreatState;
+  /** The puzzle as this viewer may see it: never the answer, only what hints revealed. */
+  puzzle?: PuzzleView & { workable: boolean };
   gm?: GmNodeInfo;
 }
 
@@ -137,6 +143,10 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
         else if (n.content) v.content = n.content;
       }
       if (n.type === 'threat' && session.threats[n.id]) v.threat = { ...session.threats[n.id]! };
+      if (n.puzzle && n.locked && !isCountermeasure(n.type)) {
+        const block = attemptBlock(enc, session, n.id);
+        v.puzzle = { ...puzzleView(n.puzzle, ns), workable: ns.discovered && (block === null || block === 'puzzle') };
+      }
       if (gm) {
         v.gm = {
           discovered: ns.discovered,
@@ -150,6 +160,7 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
           trigger: isCountermeasure(n.type) ? (n.trigger ?? ruleset.defaultTrigger[n.type] ?? 'fail') : null,
           guards: isCountermeasure(n.type) ? guardedIds(enc, n) : [],
           content: n.content,
+          ...(n.puzzle ? { puzzle: structuredClone(n.puzzle) } : {}),
         };
         if (!ns.discovered) v.hackable = false;
       }

@@ -33,11 +33,13 @@ function bigNetwork(settings: Encounter['settings']) {
   };
   add('dir', 'directory', 'entry', { password: 'PASSWORDAX' });
   add('fw', 'firewall', 'entry');
-  add('d1', 'data', 'dir');
+  add('d1', 'data', 'dir', { puzzle: { kind: 'passphrase', mode: 'hints', clue: 'CLUE1X', answer: 'PUZZLEWORDX' } });
   add('d2', 'data', 'dir', { hidden: true });
   add('d3', 'data', 'fw', { locked: false });
   add('ctl', 'control', 'fw', { locked: false });
-  add('sec', 'security', 'entry');
+  add('sec', 'security', 'entry', { puzzle: { kind: 'firewall', mode: 'and', clue: 'CLUE2X', rules: ['ICMP', 'FTP'] } });
+  add('vault', 'data', 'dir', { puzzle: { kind: 'routing', mode: 'or', clue: 'CLUE3X', sequence: [0, 4, 8] } });
+  add('knock', 'data', 'fw', { puzzle: { kind: 'portknock', mode: 'and', clue: 'CLUE4X', sequence: [11, 0, 5] } });
   add('mem', 'data', 'sec', { membersOnly: true, locked: false });
   add('root', 'root', 'fw', { password: 'PASSWORDBX' });
   add('rev', 'reveal', 'dir');
@@ -87,6 +89,11 @@ function randomAction(r: () => number, enc: Encounter, s: Session): Action {
     () => ({ type: 'hack', nodeId: node(), check: check() }),
     () => ({ type: 'password', nodeId: node(), text: pick(r, ['passworda', 'PASSWORDBX ', 'guess', '']) }),
     () => ({ type: 'rootOpen', nodeId: node() }),
+    () => ({
+      type: 'solvePuzzle',
+      nodeId: node(),
+      answer: pick(r, ['PUZZLEWORDX', 'puzzle word x', 'nope', ['ICMP', 'FTP'], ['icmp', 'ftp'], ['SSH', 'FTP'], [0, 4, 8], [0, 1, 2], [11, 0, 5], [11, '0', 5], null, { length: 3 }, 'x'.repeat(500)] as unknown[]),
+    }),
     () => ({ type: 'spotDecoy', nodeId: node(), check: check() }),
     () => ({ type: 'useControl', nodeId: node() }),
     () => ({ type: 'threat', nodeId: node(), act: pick(r, ['attack', 'evade', 'process', 'explode'] as never[]), check: check() }),
@@ -123,6 +130,15 @@ function problems(enc: Encounter, s: Session, secretRolls: boolean): string | nu
   const view = buildView(enc, s, eg, { gm: false, secretRolls });
   const json = JSON.stringify(view);
   if (json.includes('PASSWORD')) return 'a password reached the player';
+  if (json.includes('PUZZLEWORD')) return 'a passphrase reached the player';
+  if (/"(sequence|rules|answer)":/.test(json)) return 'a puzzle answer reached the player';
+  for (const vn of view.nodes) {
+    const p = vn.puzzle;
+    if (!p) continue;
+    const shown = p.revealed.filter((x) => x !== null && x !== ' ').length;
+    if (!p.solved && shown > p.hints) return `${vn.name} shows more of its puzzle than its hints allow`;
+    if (p.hints > p.maxHints || p.maxHints >= p.length) return `${vn.name} could give the whole answer away by hints`;
+  }
   if (json.includes('"gm":{')) return 'GM-only node info reached the player';
   if (view.log.some((l) => l.gmOnly)) return 'a GM-only log line reached the player';
   if (!view.showDcs && /\bDC \d+\b/.test(view.log.filter((l) => /^(hack|process)-/.test(l.event)).map((l) => l.text).join('\n')))

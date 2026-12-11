@@ -5,6 +5,7 @@ import { useAuth } from '../session-store';
 import type { Encounter, NetNode, NodePatch, Ruleset, TrapTrigger } from '../../engine';
 import { Icon, iconFor } from '../icons';
 import { TYPE_LABEL } from '../labels';
+import { PuzzleEditor } from './PuzzleEditor';
 
 const TYPE_HELP: Record<string, string> = {
   entry: 'Where the hacker starts. Always open.',
@@ -249,6 +250,9 @@ export function NodeInspector({
               Password <span className="hint">(optional; opens it without a check)</span>
               <input value={node.password ?? ''} autoComplete="off" onChange={(e) => onChange({ password: e.target.value || null })} />
             </label>
+          )}
+          {!isCountermeasure(node.type) && (
+            <PuzzleEditor puzzle={node.puzzle} onChange={(puzzle) => onChange(puzzle ? { puzzle, locked: true } : { puzzle: undefined })} />
           )}
         </>
       )}

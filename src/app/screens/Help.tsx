@@ -77,6 +77,12 @@ export function Help() {
             Countermeasures (Alarm, Trace, Feedback and so on) guard nodes: choose what they guard and what sets them off. Leave "guards" empty to guard the
             parent and its other children.
           </li>
+          <li>
+            <strong>Puzzles (ICE minigames).</strong> Tick "Add a puzzle" on any node that isn't a countermeasure: port knock, cipher rotors, passphrase,
+            packet routing or firewall rules. Choose whether the hack check and the puzzle are both needed, either one is enough, or only the puzzle opens it
+            and each successful check reveals a hint. A wrong answer counts as a failure, and a bad packet route costs CP. Players never receive the answer;
+            you see it on the run screen. A password or root access still gets past a puzzle.
+          </li>
           <li>Your work saves by itself. Use Export now and then to keep a backup file.</li>
         </ul>
 

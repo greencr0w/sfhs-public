@@ -171,4 +171,18 @@ export const TEMPLATES: Template[] = [
       ['hunter', 'threat', 'security', { name: 'Hunter-Killer ICE', tier: 7, guardKeys: ['turrets'] }],
     ],
   },
+  {
+    id: 'ice-gauntlet',
+    name: 'ICE Gauntlet',
+    description: 'A hardened relay station with one of each ICE puzzle: port knock, cipher rotors, passphrase, packet routing and firewall rules.',
+    specs: [
+      ['lobby', 'directory', 'entry', { name: 'Relay Lobby', tier: 1, content: 'Maintenance terminal. A sticky note: "mail first, then web, then the old ways".' }],
+      ['knock', 'data', 'lobby', { name: 'Maintenance Daemon', tier: 1, content: 'Daemon log: the rotor key this shift is 3C 9B FF.', puzzle: { kind: 'portknock', mode: 'or', clue: 'The daemon only listens after the right knock. "mail first, then web, then the old ways."', sequence: [3, 5, 2] } }],
+      ['fw', 'firewall', 'entry', { name: 'Perimeter Firewall', tier: 2, puzzle: { kind: 'firewall', mode: 'and', clue: 'Three rules stand open. Diagnostics show traffic for remote shells, then encrypted web, then name lookups.', rules: ['SSH', 'TLS', 'DNS'] } }],
+      ['crypt', 'directory', 'fw', { name: 'Key Exchange', tier: 2, puzzle: { kind: 'rotors', mode: 'and', clue: 'Three cipher rotors guard the key exchange. Align them to the session key.', sequence: [2, 5, 7] } }],
+      ['mesh', 'directory', 'crypt', { name: 'Relay Mesh', tier: 3, puzzle: { kind: 'routing', mode: 'hints', clue: 'The packet must reach the core through the relay mesh. Half the routing table is corrupted.', sequence: [6, 3, 4, 1, 2] } }],
+      ['core', 'data', 'mesh', { name: 'Core Archive', tier: 3, content: 'Station manifests, and a shipment that never officially existed.', puzzle: { kind: 'passphrase', mode: 'hints', clue: 'Intercepted packet: TJOHVMBSJUZ. The sysadmin rotates the alphabet.', answer: 'singularity' } }],
+      ['alarm', 'alarm', 'fw', { name: 'Intrusion Alarm', tier: 2, variant: 'siren', guardKeys: ['crypt', 'mesh'] }],
+    ],
+  },
 ];

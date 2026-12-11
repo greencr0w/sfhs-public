@@ -1,3 +1,4 @@
+import { readPuzzle } from './puzzle';
 import { ENCOUNTER_FORMAT_VERSION, validateGraph } from './encounter';
 import { NODE_TYPES, TRAP_TRIGGERS, isCountermeasure } from './types';
 import type { Encounter, NetNode, NodeType, TrapTrigger } from './types';
@@ -91,6 +92,7 @@ function readNode(raw: unknown, i: number): NetNode {
     trigger: readTrigger(raw.trigger, at),
     variant: raw.variant == null ? null : str(raw.variant, `${at} variant`),
     membersOnly: bool(raw.membersOnly, `${at} membersOnly`, false),
+    ...(readPuzzle(raw.puzzle) ? { puzzle: readPuzzle(raw.puzzle) } : {}),
     position: { x: num(pos.x ?? 0, `${at} x`), y: num(pos.y ?? 0, `${at} y`) },
     parentId: raw.parentId == null ? null : str(raw.parentId, `${at} parentId`),
   };
