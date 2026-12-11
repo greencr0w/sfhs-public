@@ -1,5 +1,5 @@
 import { getNode } from './encounter';
-import { attemptBlock, canRootOpen, canSearch, daemonActive, guardedIds, nodeState } from './session';
+import { attemptBlock, canRootOpen, canSearch, classOptions, daemonActive, dynamicHacking, guardedIds, leadId, nodeState } from './session';
 import { getSetting } from './ruleset';
 import type { Ruleset, SituationModifier } from './ruleset';
 import { isCountermeasure } from './types';
@@ -80,6 +80,12 @@ export interface View {
   threatsAtTable: boolean;
   /** Players' log lines hide totals and DCs; the server rolls for hackers. */
   secretRolls: boolean;
+  /** Dynamic Hacking is on: lead and support hackers, approaches. */
+  dynamic: boolean;
+  leadId?: string;
+  /** DC reduction waiting for the lead's next check. */
+  assist: number;
+  classOptions: boolean;
 }
 
 /** Kept for stage 1 callers. */
@@ -187,6 +193,10 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
     modifiers: ruleset.modifiers(enc),
     threatsAtTable: ruleset.settings.some((s) => s.key === 'threatsAtTable') && !!getSetting<boolean>(ruleset, enc, 'threatsAtTable'),
     secretRolls: secret,
+    dynamic: dynamicHacking(ruleset, enc),
+    leadId: leadId(session),
+    assist: session.assist ?? 0,
+    classOptions: classOptions(ruleset, enc),
   };
 }
 

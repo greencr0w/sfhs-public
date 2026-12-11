@@ -81,6 +81,10 @@ export const CHECK_KINDS = [
   'lockoutBypass',
   'cleanse',
   'purgeCopy',
+  // Dynamic Hacking
+  'deceive',
+  'process',
+  'assist',
 ] as const;
 export type CheckKind = (typeof CHECK_KINDS)[number];
 
@@ -179,6 +183,12 @@ export interface Ruleset {
   minTier: number;
   maxTier: number;
   tiers: TierDef[];
+  /** False for games without advantage and disadvantage (one d20, flat modifiers). Default true. */
+  rollModes?: boolean;
+  /** What the hacker's second number is called ("Proficiency", "Ranks + bonuses"). */
+  proficiencyLabel?: string;
+  /** Names of the class options in this game. */
+  classNames?: { cybermancer: string; engineer: string };
   /** Ability + skill used for a standard hack, as text. */
   defaultCheck: string;
   /** Skill id used when a node names none. */

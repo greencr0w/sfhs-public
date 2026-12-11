@@ -50,7 +50,9 @@ export function CheckForm({
   const [how, setHow] = useState<'roll' | 'total'>('roll');
   const who = useContext(ActingHacker);
   // Computers checks default to the hacker's Int modifier + proficiency, so beginners don't have to work it out.
-  const computers = /Intelligence \(Computers\)/.test(check);
+  const computers = check === ruleset.defaultCheck;
+  const rollModes = ruleset.rollModes !== false;
+  const profLabel = (ruleset.proficiencyLabel ?? 'proficiency').toLowerCase();
   const suggested = who && computers ? who.intMod + who.proficiency : null;
   const [bonus, setBonus] = useState(String(suggested ?? 0));
   const [bonusEdited, setBonusEdited] = useState(false);
@@ -65,7 +67,7 @@ export function CheckForm({
   const last = lastResult && lastResult.secret === secret ? lastResult.text : null;
 
   const activeMods = (modifiers ?? []).filter((m) => ticked.includes(m.id));
-  const mode = combineModes([manual, ...activeMods.map((m) => m.mode ?? 'normal')]);
+  const mode = rollModes ? combineModes([manual, ...activeMods.map((m) => m.mode ?? 'normal')]) : 'normal';
   const dcShift = activeMods.reduce((a, m) => a + m.dc, 0);
 
   const submit = () => {
@@ -125,14 +127,14 @@ export function CheckForm({
           </div>
         </details>
       )}
-      <fieldset className="seg" aria-label="Roll mode">
+      {rollModes && <fieldset className="seg" aria-label="Roll mode">
         {(['disadvantage', 'normal', 'advantage'] as const).map((m) => (
           <label key={m} className={manual === m ? 'on' : ''}>
             <input type="radio" checked={manual === m} onChange={() => setManual(m)} />
             {m === 'normal' ? 'Normal' : m === 'advantage' ? 'Adv.' : 'Disadv.'}
           </label>
         ))}
-      </fieldset>
+      </fieldset>}
       {!secret && <fieldset className="seg" aria-label="How to roll">
         <label className={how === 'roll' ? 'on' : ''}>
           <input type="radio" checked={how === 'roll'} onChange={() => setHow('roll')} />
@@ -155,11 +157,15 @@ export function CheckForm({
               setBonusEdited(true);
             }}
           />
-          {suggested !== null && <span className="hint">Int {fmt(who!.intMod)} + proficiency {fmt(who!.proficiency)} = {fmt(suggested)}</span>}
+          {suggested !== null && (
+            <span className="hint">
+              Int {fmt(who!.intMod)} + {profLabel} {fmt(who!.proficiency)} = {fmt(suggested)}
+            </span>
+          )}
         </label>
       ) : (
         <label className="field">
-          Total (with {mode === 'normal' ? 'no advantage' : mode} applied)
+          {rollModes ? `Total (with ${mode === 'normal' ? 'no advantage' : mode} applied)` : 'Total'}
           <input type="number" inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} required />
         </label>
       )}

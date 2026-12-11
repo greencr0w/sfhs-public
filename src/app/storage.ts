@@ -133,11 +133,12 @@ export function lastExport(): string | null {
 export interface Prefs {
   reduceMotion: boolean;
   scanlines: boolean;
+  sound: boolean;
 }
 
 export function loadPrefs(): Prefs {
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  return { reduceMotion: reduce, scanlines: true, ...(read<Partial<Prefs>>(K.prefs) ?? {}) };
+  return { reduceMotion: reduce, scanlines: true, sound: true, ...(read<Partial<Prefs>>(K.prefs) ?? {}) };
 }
 
 export function savePrefs(p: Prefs) {

@@ -9,5 +9,6 @@ import { Console } from './Console';
  */
 export function Play({ encounter, ruleset, session, prefs }: { encounter: Encounter; ruleset: Ruleset; session: Session | null; prefs: Prefs }) {
   const ctl = useLocalController(encounter, ruleset, session, false);
-  return <Console ctl={ctl} ruleset={ruleset} prefs={prefs} />;
+  // The GM's window on the same device already plays the sounds.
+  return <Console ctl={ctl} ruleset={ruleset} prefs={{ ...prefs, sound: false }} />;
 }

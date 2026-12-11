@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { getSetting, isCountermeasure, NODE_CATEGORY } from '../../engine';
+import { api } from '../api';
+import { useAuth } from '../session-store';
 import type { Encounter, NetNode, NodePatch, Ruleset, TrapTrigger } from '../../engine';
 import { Icon, iconFor } from '../icons';
 import { TYPE_LABEL } from '../labels';
@@ -10,12 +13,12 @@ const TYPE_HELP: Record<string, string> = {
   root: 'Root access: once hacked, modules and countermeasures open without checks. DC = tier DC + root threshold.',
   data: 'A file the players can read once it is open.',
   control: 'Operates something. Write what happens when the hacker uses it.',
-  security: 'Security Daemon: every other DC is +2 while it is active. Hacking it removes the bonus and grants member rank. Failing against it by 5 or more sets off every Alarm.',
+  security: 'Security Daemon: raises every other DC while it is active (see the network settings). Hacking it removes the bonus and grants member rank. Failing against it by 5 or more sets off every Alarm.',
   skill: 'A check with another skill or a tool, at the tier DC.',
   threat: 'An attack program. It goes hostile when triggered, then fights the hacker: integrity and damage come from its tier.',
   alarm: 'Silent alert (GM only), siren, or a security drone.',
-  feedback: "Infects the hacker's rig: disadvantage on Computers checks until cleansed against the base DC.",
-  shockgrid: 'Discharges in a 10-foot radius: Constitution save or stunned, Dexterity save or 1d6 lightning per tier.',
+  feedback: "Infects the hacker's rig: Computers checks are harder (disadvantage in 5e games) until cleansed against the base DC.",
+  shockgrid: 'Discharges electricity around the terminal: saves against stun and rolled damage by tier.',
   lockout: 'Freezes the terminal. Bypass needs physical tampering.',
   wipe: 'Purge Protocol: after a warning, erases every Data node. The hacker gets one try to copy files out.',
   'fake-shell': 'A narrow success (beat by less than 5) on a guarded node drops the hacker into a decoy showing the text below. Spotting it: Investigation at DC +3.',
@@ -252,6 +255,7 @@ export function NodeInspector({
       <label className="field">
         {contentLabel(node)}
         <textarea rows={node.type === 'data' || node.type === 'fake-shell' ? 8 : 3} value={node.content} onChange={(e) => onChange({ content: e.target.value })} />
+        <span className="hint">Paste https:// links to pictures (.png, .jpg, .gif, .webp), audio (.mp3, .ogg) or video (.mp4, .webm) to show them in the file.</span>
       </label>
       {!isEntry && (
         <button className="btn btn--danger" onClick={onDelete}>
@@ -277,6 +281,10 @@ export function EncounterSettings({
       <label className="field">
         Name
         <input value={encounter.name} onChange={(e) => onChange({ name: e.target.value })} />
+      </label>
+      <label className="field">
+        Description <span className="hint">(optional; shown when you share it as a template)</span>
+        <textarea rows={2} value={encounter.description ?? ''} onChange={(e) => onChange({ description: e.target.value })} />
       </label>
       <p className="readout">
         Rules: {ruleset.name} (v{ruleset.version})
@@ -330,6 +338,36 @@ export function EncounterSettings({
         );
       })}
       <p className="hint">Select a node to edit it. Drag from a node's bottom dot to another node's top dot to make it that node's parent.</p>
+      <ShareTemplate encounter={encounter} />
+    </div>
+  );
+}
+
+/** Publishes a copy of this network to the server's shared template library. */
+function ShareTemplate({ encounter }: { encounter: Encounter }) {
+  const auth = useAuth();
+  const [state, setState] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  if (!auth.me) return null;
+  return (
+    <div className="stack">
+      <h3>Share as a template</h3>
+      <p className="hint">
+        Everyone with an account on this server can then start a copy from the library. Remove passwords or secrets you don't want other GMs to see.
+      </p>
+      <button
+        className="btn"
+        onClick={async () => {
+          try {
+            await api.shareTemplate(encounter, encounter.name, encounter.description ?? '');
+            setState({ kind: 'ok', text: `Shared "${encounter.name}". Later edits here are not shared; share again to publish a new version.` });
+          } catch (e) {
+            setState({ kind: 'error', text: (e as Error).message });
+          }
+        }}
+      >
+        Share "{encounter.name}"
+      </button>
+      {state && <p className={state.kind === 'error' ? 'banner banner--error' : 'hint'}>{state.text}</p>}
     </div>
   );
 }

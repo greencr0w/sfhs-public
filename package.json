@@ -1,8 +1,8 @@
 {
-  "name": "eg-hacking-sim",
+  "name": "genesis-terminal",
   "private": true,
   "version": "0.1.0",
-  "description": "Unofficial hacking simulator for Esper Genesis, after the Starfinder Hacking Simulator. Working title.",
+  "description": "Genesis Terminal: unofficial hacking simulator for Esper Genesis, after the Starfinder Hacking Simulator.",
   "license": "CC-BY-SA-4.0",
   "type": "module",
   "engines": {
@@ -19,6 +19,8 @@
     "dev:server": "npm run build:server && node --disable-warning=ExperimentalWarning server/dist/server.mjs"
   },
   "dependencies": {
+    "@fontsource/orbitron": "^5.3.1",
+    "@fontsource/share-tech-mono": "^5.3.1",
     "@fontsource/vt323": "^5.3.1",
     "@xyflow/react": "^13.1.0",
     "react": "^19.3.1",

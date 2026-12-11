@@ -131,6 +131,10 @@ export interface Encounter {
   showDcsToPlayers: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Short GM-facing description (templates). */
+  description?: string;
+  /** Show the step-by-step tutorial on the run screen. */
+  tutorial?: boolean;
 }
 
 export type RollMode = 'normal' | 'advantage' | 'disadvantage';
@@ -149,7 +153,16 @@ export interface CheckInput {
   modifiers?: string[];
   /** Ask the server to roll (secret rolls): dice are rolled with `bonus` and `mode`, and `total` is ignored. */
   request?: boolean;
+  /** Dynamic Hacking: how the lead tackles the node. Defaults to hack. */
+  approach?: Approach;
 }
+
+/** Dynamic Hacking approaches: brute force, spoofing, or scanning. */
+export type Approach = 'hack' | 'deceive' | 'process';
+export const APPROACHES: Approach[] = ['hack', 'deceive', 'process'];
+
+/** Optional class features (build plan: class options). */
+export type HackerClass = 'cybermancer' | 'engineer';
 
 export interface NodeState {
   discovered: boolean;
@@ -199,6 +212,10 @@ export interface HackerState {
   feedback: boolean;
   feedbackDc: number;
   status: HackerStatus;
+  /** Dynamic Hacking: the lead makes the checks, supports assist. Unset means lead for the first hacker, support for the rest. */
+  role?: 'lead' | 'support';
+  /** Class options, when the network allows them. */
+  cls?: HackerClass | null;
 }
 
 export interface ThreatState {
@@ -249,4 +266,6 @@ export interface Session {
   connection: ConnectionType;
   log: LogEntry[];
   nextLogId: number;
+  /** Dynamic Hacking: DC reduction waiting for the lead's next check, from support hackers. */
+  assist?: number;
 }

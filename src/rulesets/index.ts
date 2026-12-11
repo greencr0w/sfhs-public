@@ -1,8 +1,10 @@
 import type { Ruleset } from '../engine/ruleset';
 import { esperGenesis } from './esper-genesis';
+import { esperGenesisMtg } from './esper-genesis-mtg';
+import { starfinder1e } from './starfinder-1e';
 
-/** Every ruleset the app ships. Add new game systems here (Starfinder 1e is planned). */
-export const RULESETS: Ruleset[] = [esperGenesis];
+/** Every ruleset the app ships. Add new game systems here; the contract tests pick them up. */
+export const RULESETS: Ruleset[] = [esperGenesis, esperGenesisMtg, starfinder1e];
 
 export const DEFAULT_RULESET_ID = esperGenesis.id;
 
