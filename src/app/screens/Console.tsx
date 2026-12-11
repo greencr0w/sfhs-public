@@ -118,6 +118,8 @@ export function Console({
     if (n.gm?.fired && !n.threat?.hostile) tags.push('FIRED');
     if (n.gm && isCountermeasure(n.type) && (n.gm.disarmed || !n.gm.armed)) tags.push('OFF');
     if (n.gm?.membersOnly) tags.push('MEMBERS');
+    const goal = view.objectives.find((o) => o.nodeId === n.id);
+    if (goal) tags.push(goal.done ? 'GOAL DONE' : 'GOAL');
     return {
       id: n.id,
       type: n.type,

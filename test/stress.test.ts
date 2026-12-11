@@ -62,7 +62,7 @@ function bigNetwork(settings: Encounter['settings']) {
     failureThreshold: 6,
     settings: { ...enc.settings, ...settings },
     objectives: [
-      { id: 'o1', kind: 'open', nodeId: ids.d2!, hidden: true },
+      { id: 'o1', kind: 'open', nodeId: ids.d2!, hidden: true, rewards: [{ kind: 'loot', text: 'REWARDONEX' }] },
       { id: 'o2', kind: 'control', nodeId: ids.ctl!, label: 'Operate the control' },
     ],
     payload: 'PAYLOADSECRETX',
@@ -153,6 +153,8 @@ function problems(enc: Encounter, s: Session, secretRolls: boolean): string | nu
     if (p.hints > p.maxHints || p.maxHints >= p.length) return `${vn.name} could give the whole answer away by hints`;
   }
   if (json.includes('"gm":{')) return 'GM-only node info reached the player';
+  if (!s.objectivesDone?.includes('o1') && (json.includes('REWARDONE') || view.objectives.some((o) => o.nodeId === enc.objectives![0]!.nodeId)))
+    return 'a hidden goal or its reward reached the player before it was done';
   if (!s.complete && json.includes('PAYLOADSECRET')) return 'the payload reached the player before the run was complete';
   if (s.complete && !s.objectivesDone?.length && !s.reopened) return 'the run completed with no objective done';
   if ((s.heat ?? 0) < 0 || !Number.isInteger(s.heat ?? 0)) return 'bad heat';

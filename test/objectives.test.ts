@@ -233,3 +233,41 @@ describe('sysadmin sweep', () => {
     expect(s.sweep).toBeNull();
   });
 });
+
+describe('victory goals on nodes: reveal entries', () => {
+  it('players get a goal\'s loot and lore only once it is done; hidden goals hide their node', () => {
+    const { enc: base, ids } = sampleNetwork();
+    const enc: Encounter = {
+      ...base,
+      objectives: [
+        { id: 'a', kind: 'open', nodeId: ids.file, rewards: [{ kind: 'loot', title: 'Chip', text: 'LOOTX 500 credits' }, { kind: 'lore', text: 'LOREX the truth' }] },
+        { id: 'b', kind: 'open', nodeId: ids.deep, hidden: true, rewards: [{ kind: 'intel', text: 'INTELX' }] },
+      ],
+    };
+    let s = startSession(enc, eg);
+    let json = JSON.stringify(buildView(enc, s, eg));
+    for (const secret of ['LOOTX', 'LOREX', 'INTELX', ids.deep!]) expect(json).not.toContain(secret);
+    expect(buildView(enc, s, eg).objectives[0]!.nodeId).toBe(ids.file);
+    expect(JSON.stringify(buildView(enc, s, eg, { gm: true }))).toContain('INTELX');
+    s = gm(enc, s, hack(ids.dir!, 30));
+    s = gm(enc, s, hack(ids.file!, 30));
+    const v = buildView(enc, s, eg);
+    expect(v.objectives[0]!.rewards).toEqual([{ kind: 'loot', title: 'Chip', text: 'LOOTX 500 credits' }, { kind: 'lore', text: 'LOREX the truth' }]);
+    json = JSON.stringify(v);
+    expect(json).not.toContain('INTELX');
+    expect(v.complete).toBeNull();
+  });
+
+  it('import keeps rewards (blank ones stay for the editor but never show) and defaults unknown kinds to note', () => {
+    const { enc: base, ids } = sampleNetwork();
+    const enc: Encounter = {
+      ...base,
+      objectives: [{ id: 'a', kind: 'open', nodeId: ids.dir, rewards: [{ kind: 'loot', text: 'x' }, { kind: 'lore', text: '  ' }, { kind: 'weird' as never, text: 'y' }] }],
+    };
+    const back = importFile(JSON.stringify(enc))[0]!;
+    expect(back.objectives![0]!.rewards).toEqual([{ kind: 'loot', text: 'x' }, { kind: 'lore', text: '  ' }, { kind: 'note', text: 'y' }]);
+    let s = startSession(back, eg);
+    s = gm(back, s, hack(ids.dir!, 30));
+    expect(buildView(back, s, eg).objectives[0]!.rewards).toEqual([{ kind: 'loot', text: 'x' }, { kind: 'note', text: 'y' }]);
+  });
+});

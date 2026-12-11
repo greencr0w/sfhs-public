@@ -190,6 +190,18 @@ export interface Objective {
   label?: string;
   /** Players see "???" until it is done. */
   hidden?: boolean;
+  /** What players get when this goal is done: loot, a lore dump, intel... */
+  rewards?: Reward[];
+}
+
+export type RewardKind = 'loot' | 'lore' | 'intel' | 'note';
+export const REWARD_KINDS: RewardKind[] = ['loot', 'lore', 'intel', 'note'];
+
+/** One thing revealed when an objective is done. */
+export interface Reward {
+  kind: RewardKind;
+  title?: string;
+  text: string;
 }
 
 export type RollMode = 'normal' | 'advantage' | 'disadvantage';

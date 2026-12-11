@@ -20,7 +20,7 @@ export interface Template {
   settings?: Encounter['settings'];
   failureThreshold?: number;
   /** Objectives by spec key: [kind, node key, label]. */
-  objectives?: [kind: Objective['kind'], key?: string, label?: string][];
+  objectives?: [kind: Objective['kind'], key?: string, label?: string, rewards?: Objective['rewards']][];
   payload?: string;
   requireJackOut?: boolean;
   heatLimit?: number;
@@ -83,7 +83,13 @@ export function buildTemplate(rs: Ruleset, t: Template): Encounter {
       ? {
           objectives: t.objectives
             .filter(([, key]) => !key || ids[key])
-            .map(([kind, key, label], i) => ({ id: `o${i + 1}`, kind, ...(key ? { nodeId: ids[key] } : {}), ...(label ? { label } : {}) })),
+            .map(([kind, key, label, rewards], i) => ({
+              id: `o${i + 1}`,
+              kind,
+              ...(key ? { nodeId: ids[key] } : {}),
+              ...(label ? { label } : {}),
+              ...(rewards?.length ? { rewards } : {}),
+            })),
         }
       : {}),
     ...(t.payload ? { payload: t.payload } : {}),
@@ -149,8 +155,16 @@ export const TEMPLATES: Template[] = [
       ['wipe', 'wipe', 'finance', { name: 'Purge Protocol', tier: 3, trigger: 'threshold', guardKeys: ['ledger'] }],
     ],
     objectives: [
-      ['control', 'cams', 'Loop the security cameras'],
-      ['open', 'ledger', 'Find the real ledger'],
+      ['control', 'cams', 'Loop the security cameras', [{ kind: 'intel', title: 'Camera blind spots', text: 'The loop holds for 20 minutes. The east stairwell is never on camera.' }]],
+      [
+        'open',
+        'ledger',
+        'Find the real ledger',
+        [
+          { kind: 'loot', title: 'Ledger copy', text: 'A data chip with both sets of books. The client pays 4,000 credits for it.' },
+          { kind: 'lore', title: 'Where the money went', text: 'The missing 2 million went to a shell company called Brightwater, owned by the CEO\'s brother.' },
+        ],
+      ],
     ],
     payload: 'The real ledger is yours: proof that Halvorsen Logistics hid 2 million credits from the audit. The client pays on delivery.',
     heatLimit: 6,

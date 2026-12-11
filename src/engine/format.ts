@@ -1,7 +1,7 @@
 import { readPuzzle } from './puzzle';
 import { ENCOUNTER_FORMAT_VERSION, validateGraph } from './encounter';
-import { NODE_TYPES, OBJECTIVE_KINDS, TRAP_TRIGGERS, isCountermeasure } from './types';
-import type { Encounter, NetNode, NodeType, Objective, ObjectiveKind, TrapTrigger } from './types';
+import { NODE_TYPES, OBJECTIVE_KINDS, REWARD_KINDS, TRAP_TRIGGERS, isCountermeasure } from './types';
+import type { Encounter, NetNode, NodeType, Objective, ObjectiveKind, Reward, RewardKind, TrapTrigger } from './types';
 
 export const EXPORT_KIND_ENCOUNTER = 'eghs-encounter';
 export const EXPORT_KIND_LIBRARY = 'eghs-library';
@@ -110,6 +110,19 @@ export function migrateEncounter(raw: Record<string, unknown>): Record<string, u
   return out;
 }
 
+function readRewards(v: unknown, at: string): { rewards?: Reward[] } {
+  if (!Array.isArray(v)) return {};
+  const rewards: Reward[] = [];
+  for (const [j, r] of v.slice(0, 20).entries()) {
+    if (!isObj(r)) throw new ImportError(`${at} reward ${j + 1} is not an object`);
+    const kind = typeof r.kind === 'string' && (REWARD_KINDS as string[]).includes(r.kind) ? (r.kind as RewardKind) : 'note';
+    const text = typeof r.text === 'string' ? r.text.slice(0, 4000) : '';
+    const title = typeof r.title === 'string' && r.title.trim() ? r.title.slice(0, 120) : undefined;
+    rewards.push({ kind, ...(title ? { title } : {}), text });
+  }
+  return rewards.length ? { rewards } : {};
+}
+
 /** Objectives, payload, heat and sweep: all optional, all checked. */
 function readGoal(m: Record<string, unknown>): Partial<Encounter> {
   const out: Partial<Encounter> = {};
@@ -129,6 +142,7 @@ function readGoal(m: Record<string, unknown>): Partial<Encounter> {
         ...(typeof raw.nodeId === 'string' ? { nodeId: raw.nodeId } : {}),
         ...(typeof raw.label === 'string' && raw.label.trim() ? { label: raw.label.slice(0, 200) } : {}),
         ...(raw.hidden === true ? { hidden: true } : {}),
+        ...readRewards(raw.rewards, `Objective ${i + 1}`),
       });
     }
     if (list.length) out.objectives = list;

@@ -1429,7 +1429,7 @@ function objectiveMet(s: Session, o: Objective): boolean {
     case 'root':
       return s.root;
     case 'open':
-      return !!o.nodeId && isOpen(s, o.nodeId);
+      return !!o.nodeId && (isOpen(s, o.nodeId) || !!nodeState(s, o.nodeId).destroyed);
     case 'control':
       return !!o.nodeId && !!nodeState(s, o.nodeId).used;
     default:

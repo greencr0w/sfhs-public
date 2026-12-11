@@ -701,3 +701,19 @@ audio.file-media { width: 100%; }
 @keyframes victory-type { from { max-width: 0; } to { max-width: 100%; } }
 body.reduce-motion .victory { opacity: 1; }
 .objective-edit { border-left: 2px solid var(--line-2); padding-left: 0.6rem; margin: 0.4rem 0 0.6rem; }
+.rewards { margin: 0.25rem 0 0.4rem 1.6rem; display: flex; flex-direction: column; gap: 0.35rem; font-family: var(--plain); font-size: 0.9rem; }
+.rewards.is-open .reward { animation: payload-in 0.8s ease-out both; }
+.rewards.is-gm { opacity: 0.55; }
+.reward { border-left: 2px solid var(--green); padding: 0.15rem 0 0.15rem 0.5rem; color: var(--green); text-shadow: none; }
+.reward--loot { border-color: var(--amber); }
+.reward--lore { border-color: var(--violet); }
+.reward--intel { border-color: var(--cyan); }
+.reward__title { margin: 0 0 0.15rem; color: var(--green-hi); }
+.reward__kind { font-family: var(--display); font-size: 0.65rem; letter-spacing: 0.14em; text-transform: uppercase; }
+.reward--loot .reward__kind { color: var(--amber); }
+.reward--lore .reward__kind { color: var(--violet); }
+.reward--intel .reward__kind { color: var(--cyan); }
+.victory-goal { border: 1px solid var(--line); padding: 0.5rem 0.7rem; margin: 0.8rem 0; }
+.victory-goal.is-on { border-color: var(--green); box-shadow: 0 0 10px rgba(57, 255, 122, 0.2); }
+.reward-edit { border-left: 2px solid var(--line-2); padding-left: 0.5rem; margin: 0.4rem 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.reward-edit .field--inline input { flex: 1; min-width: 0; }

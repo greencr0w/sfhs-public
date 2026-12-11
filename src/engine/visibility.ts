@@ -5,7 +5,7 @@ import type { PuzzleView } from './puzzle';
 import { getSetting } from './ruleset';
 import type { Ruleset, SituationModifier } from './ruleset';
 import { isCountermeasure } from './types';
-import type { ConnectionType, Countdown, Encounter, HackerState, LogEntry, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
+import type { ConnectionType, Countdown, Reward, Encounter, HackerState, LogEntry, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
 
 /** GM-only facts about a node. Never present in a player's view. */
 export interface GmNodeInfo {
@@ -117,6 +117,10 @@ export interface ViewObjective {
   hidden?: boolean;
   /** GM only: the GM ticks this one by hand. */
   manual?: boolean;
+  /** The node it is about (GM only while the goal is hidden). */
+  nodeId?: string;
+  /** Loot, lore and so on: players get them once the goal is done; the GM always. */
+  rewards?: Reward[];
 }
 
 /** Kept for stage 1 callers. */
@@ -252,6 +256,10 @@ function objectivesView(enc: Encounter, session: Session, gm: boolean) {
   const objectives: ViewObjective[] = objectivesOf(enc).map((o) => {
     const ok = done.has(o.id);
     const v: ViewObjective = { id: o.id, label: !gm && o.hidden && !ok ? '???' : objectiveLabel(enc, o), done: ok };
+    if (o.nodeId && (gm || !o.hidden || ok)) v.nodeId = o.nodeId;
+    // Blank entries (just added in the editor) are left out.
+    const rewards = (o.rewards ?? []).filter((r) => r.text.trim() || r.title?.trim());
+    if (rewards.length && (gm || ok)) v.rewards = rewards.map((r) => ({ ...r }));
     if (gm) {
       if (o.hidden) v.hidden = true;
       if (o.kind === 'gm') v.manual = true;

@@ -3,6 +3,25 @@ import type { CheckInput, Ruleset, View } from '../../engine';
 import { CheckForm } from './HackPanel';
 import { FileText } from './FileText';
 
+const REWARD_TITLE: Record<string, string> = { loot: 'Loot', lore: 'Lore', intel: 'Intel', note: 'Note' };
+
+/** Loot, lore and intel revealed by one goal. */
+function Rewards({ rewards, dim }: { rewards: NonNullable<View['objectives'][number]['rewards']>; dim: boolean }) {
+  return (
+    <div className={`rewards ${dim ? 'is-gm' : 'is-open'}`}>
+      {rewards.map((r, i) => (
+        <div key={i} className={`reward reward--${r.kind}`}>
+          <p className="reward__title">
+            <span className="reward__kind">{REWARD_TITLE[r.kind] ?? r.kind}</span>
+            {r.title ? ` ${r.title}` : ''}
+          </p>
+          {r.text && <FileText text={r.text} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The run's goals as a checklist, with the payload once the run is complete. */
 export function ObjectivesPanel({
   view,
@@ -41,6 +60,7 @@ export function ObjectivesPanel({
                 {o.label}
               </>
             )}
+            {o.rewards && <Rewards rewards={o.rewards} dim={!o.done} />}
           </li>
         ))}
       </ul>

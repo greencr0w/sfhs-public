@@ -84,7 +84,8 @@ export function Help() {
             you see it on the run screen. A password or root access still gets past a puzzle.
           </li>
           <li>
-            <strong>Objectives and payload.</strong> In Network settings, add what the hackers came to do: gain root, break into a node, operate a
+            <strong>Objectives and payload.</strong> Select a node and tick <em>Victory goal</em> to make it something the hackers came for, and add
+            loot, lore, intel or notes that players get when it's done. Or, in Network settings, add what the hackers came to do: gain root, break into a node, operate a
             control, or something you tick by hand. Players see a checklist; when it's done everyone sees OBJECTIVE COMPLETE and the payload text you
             wrote. You can ask for all objectives or any one, hide some until they're done, and make the hackers jack out to finish. With no
             objectives, root access is the goal.
