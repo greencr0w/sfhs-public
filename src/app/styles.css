@@ -644,3 +644,27 @@ audio.file-media { width: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   .puzzle__port.is-lit, .puzzle__relay.is-lit rect { transition: box-shadow 0.15s, fill 0.15s; }
 }
+.puzzle__sweep { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: 0.4rem 0; }
+.puzzle__dial { width: 130px; height: 130px; }
+.puzzle__dial-face { fill: var(--panel-2); stroke: var(--line-2); stroke-width: 2; }
+.puzzle__tick { stroke: var(--green-dim); stroke-width: 1; }
+.puzzle__tick.is-long { stroke: var(--green); stroke-width: 2; }
+.puzzle__needle { stroke: var(--amber); stroke-width: 3; stroke-linecap: round; transform-origin: 0 0; filter: drop-shadow(0 0 3px rgba(255, 176, 0, 0.8)); }
+.puzzle__hub { fill: var(--amber); }
+.puzzle__readout { font-family: var(--mono); font-size: 2rem; color: var(--amber); text-shadow: 0 0 6px rgba(255, 176, 0, 0.6); }
+.puzzle__slot em { color: var(--cyan); font-style: normal; }
+.puzzle__packet { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.5rem 0; }
+.puzzle__field { display: flex; flex-direction: column; align-items: center; min-width: 3.6em; padding: 0.25rem 0.4rem; background: var(--panel-2); border: 1px solid var(--line-2); color: var(--green-dim); font-family: var(--mono); cursor: pointer; }
+.puzzle__field:hover:not(:disabled) { border-color: var(--green); }
+.puzzle__field.is-lit { color: var(--amber); border-color: var(--amber); }
+.puzzle__field.is-known { border-style: dashed; border-color: var(--cyan); color: var(--cyan); }
+.puzzle__field-name { font-size: 0.85rem; }
+.puzzle__field-val { font-size: 1.4rem; }
+.puzzle__ids { display: flex; gap: 0.6rem; flex-wrap: wrap; margin: 0.5rem 0; }
+.puzzle__sensor { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; font-family: var(--plain); font-size: 0.8rem; color: var(--green-dim); }
+.puzzle__sensor input { width: 5.5em; accent-color: var(--amber); }
+.puzzle__sensor.is-known { color: var(--cyan); }
+.puzzle__bars { display: flex; flex-direction: column; gap: 2px; }
+.puzzle__bars span { width: 1.6em; height: 6px; background: var(--green-faint); border: 1px solid var(--line); }
+.puzzle__bars span.is-on { background: var(--amber); border-color: var(--amber); box-shadow: 0 0 4px rgba(255, 176, 0, 0.5); }
+@media (prefers-reduced-motion: no-preference) { .puzzle__needle { transition: transform 0.15s; } }

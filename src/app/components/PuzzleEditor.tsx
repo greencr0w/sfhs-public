@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PORTS, PROTOCOLS, PUZZLE_KINDS, PUZZLE_MODES, ROTOR_BYTES, cipherClue, puzzleProblems, randomPuzzle } from '../../engine';
+import { IDS_SENSORS, PACKET_FIELDS, PACKET_FLAGS, PORTS, PROTOCOLS, PUZZLE_KINDS, PUZZLE_MODES, ROTOR_BYTES, cipherClue, puzzleProblems, randomPuzzle } from '../../engine';
 import type { Puzzle, PuzzleKind } from '../../engine';
 import { answerText } from './PuzzlePanel';
 
@@ -15,7 +15,7 @@ export function PuzzleEditor({ puzzle, onChange }: { puzzle: Puzzle | undefined;
   }
   const problems = puzzleProblems(puzzle);
   const set = (patch: Partial<Puzzle>) => onChange({ ...puzzle, ...patch });
-  const numbered = puzzle.kind === 'portknock' || puzzle.kind === 'rotors' || puzzle.kind === 'routing';
+  const numbered = ['portknock', 'rotors', 'routing', 'sweep', 'packet', 'ids'].includes(puzzle.kind);
   return (
     <fieldset className="puzzle-edit">
       <legend>
@@ -108,13 +108,26 @@ export function PuzzleEditor({ puzzle, onChange }: { puzzle: Puzzle | undefined;
 /** The answer of a port knock, rotor or routing puzzle, typed as players see it. */
 function NumberList({ puzzle, onChange }: { puzzle: Puzzle; onChange(seq: number[]): void }) {
   const seq = puzzle.sequence ?? [];
-  const show = (n: number) => (puzzle.kind === 'portknock' ? String(PORTS[n] ?? '?') : puzzle.kind === 'rotors' ? (ROTOR_BYTES[n] ?? '?') : String(n + 1));
+  const show = (n: number) =>
+    puzzle.kind === 'portknock'
+      ? String(PORTS[n] ?? '?')
+      : puzzle.kind === 'rotors'
+        ? (ROTOR_BYTES[n] ?? '?')
+        : puzzle.kind === 'packet'
+          ? (PACKET_FLAGS[n] ?? '?')
+          : puzzle.kind === 'routing'
+            ? String(n + 1)
+            : String(n);
   const parse = (x: string): number =>
     puzzle.kind === 'portknock'
       ? PORTS.indexOf(Number(x) as (typeof PORTS)[number])
       : puzzle.kind === 'rotors'
         ? ROTOR_BYTES.indexOf(x.toUpperCase() as (typeof ROTOR_BYTES)[number])
-        : Number(x) - 1;
+        : puzzle.kind === 'packet'
+          ? PACKET_FLAGS.indexOf(x as (typeof PACKET_FLAGS)[number])
+          : puzzle.kind === 'routing'
+            ? Number(x) - 1
+            : x.trim() === '' ? NaN : Number(x);
   const [text, setText] = useState(seq.map(show).join(', '));
   useEffect(() => setText(seq.map(show).join(', ')), [seq.join(',')]);
   const label =
@@ -122,7 +135,13 @@ function NumberList({ puzzle, onChange }: { puzzle: Puzzle; onChange(seq: number
       ? `Ports in order (from ${PORTS.join(', ')})`
       : puzzle.kind === 'rotors'
         ? `Byte on each rotor (from ${ROTOR_BYTES.join(', ')})`
-        : 'Relays in hop order (1-9; 1-3 across the top, 7-9 across the bottom)';
+        : puzzle.kind === 'sweep'
+          ? 'Channels in hop order (0 to 39)'
+          : puzzle.kind === 'packet'
+            ? `Flag per field, in order ${PACKET_FIELDS.join(', ')} (00, 01, 10 or 11)`
+            : puzzle.kind === 'ids'
+              ? `Threshold per sensor, in order ${IDS_SENSORS.join(', ')} (1 to 5)`
+              : 'Relays in hop order (1-9; 1-3 across the top, 7-9 across the bottom)';
   return (
     <label className="field">
       {label} <span className="hint">separated by commas</span>

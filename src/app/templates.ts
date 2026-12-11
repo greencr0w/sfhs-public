@@ -174,7 +174,7 @@ export const TEMPLATES: Template[] = [
   {
     id: 'ice-gauntlet',
     name: 'ICE Gauntlet',
-    description: 'A hardened relay station with one of each ICE puzzle: port knock, cipher rotors, passphrase, packet routing and firewall rules.',
+    description: 'A hardened relay station with one of each ICE puzzle: port knock, cipher rotors, passphrase, packet routing, firewall rules, signal sweep, packet crafting and IDS thresholds.',
     specs: [
       ['lobby', 'directory', 'entry', { name: 'Relay Lobby', tier: 1, content: 'Maintenance terminal. A sticky note: "mail first, then web, then the old ways".' }],
       ['knock', 'data', 'lobby', { name: 'Maintenance Daemon', tier: 1, content: 'Daemon log: the rotor key this shift is 3C 9B FF.', puzzle: { kind: 'portknock', mode: 'or', clue: 'The daemon only listens after the right knock. "mail first, then web, then the old ways."', sequence: [3, 5, 2] } }],
@@ -182,7 +182,11 @@ export const TEMPLATES: Template[] = [
       ['crypt', 'directory', 'fw', { name: 'Key Exchange', tier: 2, puzzle: { kind: 'rotors', mode: 'and', clue: 'Three cipher rotors guard the key exchange. Align them to the session key.', sequence: [2, 5, 7] } }],
       ['mesh', 'directory', 'crypt', { name: 'Relay Mesh', tier: 3, puzzle: { kind: 'routing', mode: 'hints', clue: 'The packet must reach the core through the relay mesh. Half the routing table is corrupted.', sequence: [6, 3, 4, 1, 2] } }],
       ['core', 'data', 'mesh', { name: 'Core Archive', tier: 3, content: 'Station manifests, and a shipment that never officially existed.', puzzle: { kind: 'passphrase', mode: 'hints', clue: 'Intercepted packet: TJOHVMBSJUZ. The sysadmin rotates the alphabet.', answer: 'singularity' } }],
+      ['uplink', 'directory', 'lobby', { name: 'Satellite Uplink', tier: 2, content: 'Uplink telemetry. IDS calibration sheet: Rate 3, Size 1, Entropy 4.', puzzle: { kind: 'sweep', mode: 'and', clue: 'A frequency-hopping uplink. The maintenance log lists hops on channels 7, 22 and 31.', sequence: [7, 22, 31] } }],
+      ['filter', 'directory', 'uplink', { name: 'Packet Filter', tier: 2, puzzle: { kind: 'packet', mode: 'or', clue: 'The filter passes only control traffic: SYN 01, ACK 10, PSH 00, URG 11.', sequence: [1, 2, 0, 3] } }],
+      ['sensors', 'control', 'filter', { name: 'Docking Clamps', tier: 3, variant: 'door', content: 'The docking clamps release.', puzzle: { kind: 'ids', mode: 'and', clue: 'Three intrusion sensors watch the clamp controller. Tune each to its calibrated threshold.', sequence: [3, 1, 4] } }],
       ['alarm', 'alarm', 'fw', { name: 'Intrusion Alarm', tier: 2, variant: 'siren', guardKeys: ['crypt', 'mesh'] }],
+      ['ids-alarm', 'alarm', 'filter', { name: 'IDS Alarm', tier: 2, variant: 'silent', trigger: 'fail5', guardKeys: ['sensors'] }],
     ],
   },
 ];

@@ -14,6 +14,9 @@ export const PUZZLE_KINDS: { id: PuzzleKind; label: string; help: string }[] = [
   { id: 'passphrase', label: 'Passphrase', help: 'Crack the passphrase from a riddle or an intercepted cipher.' },
   { id: 'routing', label: 'Packet routing', help: 'Route the packet from relay to neighbouring relay, visiting each once. A bad route makes the ICE lash back (CP damage).' },
   { id: 'firewall', label: 'Firewall rules', help: 'Set the right protocol in each firewall rule slot.' },
+  { id: 'sweep', label: 'Signal sweep', help: 'Tune the carrier to each channel in turn and lock it. The handshake only completes on the right hops.' },
+  { id: 'packet', label: 'Packet crafting', help: 'Set every flag field in the packet header so it slips past the filter.' },
+  { id: 'ids', label: 'IDS thresholds', help: 'Set each sensor to exactly its threshold. Get one wrong and the intrusion detector trips loudly.' },
 ];
 
 export const PUZZLE_MODES: { id: PuzzleMode; label: string; help: string }[] = [
@@ -28,6 +31,12 @@ export const PORTS = [21, 22, 23, 25, 53, 80, 110, 143, 443, 3306, 8080, 31337] 
 export const ROTOR_BYTES = ['00', '1F', '3C', '5A', '7E', '9B', 'C4', 'FF'] as const;
 export const ROUTING_RELAYS = 9;
 export const PROTOCOLS = ['SSH', 'TLS', 'TCP', 'UDP', 'ICMP', 'DNS', 'HTTP', 'FTP'] as const;
+export const SWEEP_CHANNELS = 40;
+/** Two-bit flag values for packet crafting, as shown. */
+export const PACKET_FLAGS = ['00', '01', '10', '11'] as const;
+export const PACKET_FIELDS = ['SYN', 'ACK', 'PSH', 'URG', 'ECN', 'TOS', 'OPT'] as const;
+export const IDS_LEVELS = 5;
+export const IDS_SENSORS = ['Rate', 'Size', 'Entropy', 'Origin', 'Timing', 'Payload', 'Session'] as const;
 
 /** What a player may know about a puzzle. */
 export interface PuzzleView {
@@ -140,6 +149,20 @@ export function puzzleProblems(p: Puzzle): string[] {
       if (new Set(seq).size !== seq.length) out.push('A route visits each relay once.');
       if (seq.some((n, i) => i > 0 && !relayAdjacent(seq[i - 1]!, n))) out.push('Each hop must go to a neighbouring relay.');
       break;
+    case 'sweep':
+      if (seq.length < 2 || seq.length > 5) out.push('A sweep needs 2 to 5 channels.');
+      if (seq.some((n) => !Number.isInteger(n) || n < 0 || n >= SWEEP_CHANNELS)) out.push('Channels run 0 to 39.');
+      if (seq.some((n, i) => i > 0 && seq[i - 1] === n)) out.push('Two hops in a row cannot use the same channel.');
+      break;
+    case 'packet':
+      if (seq.length < 3 || seq.length > PACKET_FIELDS.length) out.push(`A header has 3 to ${PACKET_FIELDS.length} fields.`);
+      if (seq.some((n) => !Number.isInteger(n) || n < 0 || n >= PACKET_FLAGS.length)) out.push('Flag values run 00 to 11.');
+      if (seq.length && seq.every((n) => n === 0)) out.push('At least one flag must be set.');
+      break;
+    case 'ids':
+      if (seq.length < 2 || seq.length > IDS_SENSORS.length) out.push(`Use 2 to ${IDS_SENSORS.length} sensors.`);
+      if (seq.some((n) => !Number.isInteger(n) || n < 1 || n > IDS_LEVELS)) out.push('Thresholds run 1 to 5.');
+      break;
     case 'passphrase':
       if (!normalizeWord(p.answer ?? '')) out.push('The passphrase needs an answer.');
       break;
@@ -192,6 +215,21 @@ export function randomPuzzle(kind: PuzzleKind, mode: PuzzleMode = 'and', rnd = M
       const rules = Array.from({ length: 3 }, () => PROTOCOLS[pick(PROTOCOLS.length)]!);
       return { kind, mode, clue: 'Three firewall rules stand open. Only the right handshake passes.', rules };
     }
+    case 'sweep': {
+      const seq = [pick(SWEEP_CHANNELS)];
+      while (seq.length < 3) {
+        const n = pick(SWEEP_CHANNELS);
+        if (n !== seq.at(-1)) seq.push(n);
+      }
+      return { kind, mode, clue: 'A frequency-hopping uplink. Somewhere in the noise, the carrier hops between three channels.', sequence: seq };
+    }
+    case 'packet': {
+      const seq: number[] = Array.from({ length: 5 }, () => pick(PACKET_FLAGS.length));
+      if (!seq.some((n) => n !== 0)) seq[2] = 2;
+      return { kind, mode, clue: 'A deep packet filter drops anything with the wrong header flags. Craft one it lets through.', sequence: seq };
+    }
+    case 'ids':
+      return { kind, mode, clue: 'Five intrusion sensors watch the link. Tune each to its threshold before you move.', sequence: Array.from({ length: 5 }, () => 1 + pick(IDS_LEVELS)) };
     case 'passphrase': {
       const answer = PASSPHRASES[pick(PASSPHRASES.length)]!;
       return { kind, mode, clue: cipherClue(answer, 1 + pick(25)), answer };

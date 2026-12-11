@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PORTS, PROTOCOLS, PUZZLE_KINDS, PUZZLE_MODES, ROTOR_BYTES, relayAdjacent } from '../../engine';
+import { IDS_LEVELS, IDS_SENSORS, PACKET_FIELDS, PACKET_FLAGS, PORTS, PROTOCOLS, PUZZLE_KINDS, PUZZLE_MODES, ROTOR_BYTES, SWEEP_CHANNELS, relayAdjacent } from '../../engine';
 import type { Puzzle, PuzzleView } from '../../engine';
 import { play } from '../sound';
 
@@ -40,6 +40,9 @@ export function PuzzlePanel({
       {puzzle.kind === 'rotors' && <Rotors p={puzzle} canAct={canAct} tap={tap} onSolve={onSolve} />}
       {puzzle.kind === 'routing' && <Routing p={puzzle} canAct={canAct} tap={tap} onSolve={onSolve} />}
       {puzzle.kind === 'firewall' && <Firewall p={puzzle} canAct={canAct} tap={tap} onSolve={onSolve} />}
+      {puzzle.kind === 'sweep' && <Sweep p={puzzle} canAct={canAct} tap={tap} onSolve={onSolve} />}
+      {puzzle.kind === 'packet' && <Packet p={puzzle} canAct={canAct} tap={tap} onSolve={onSolve} />}
+      {puzzle.kind === 'ids' && <Ids p={puzzle} canAct={canAct} tap={tap} onSolve={onSolve} />}
       {puzzle.kind === 'passphrase' && <Passphrase p={puzzle} canAct={canAct} onSolve={onSolve} />}
       {answer && <p className="puzzle__gm">GM answer: {answerText(answer)}</p>}
     </div>
@@ -56,10 +59,18 @@ export function answerText(p: Puzzle): string {
       return (p.sequence ?? []).map((n) => `R${n + 1}`).join(' → ') + ' (relays R1-R9, left to right, top to bottom)';
     case 'firewall':
       return (p.rules ?? []).map((r, i) => `rule ${i + 1}: ${r}`).join(', ');
+    case 'sweep':
+      return (p.sequence ?? []).map(channelName).join(' → ');
+    case 'packet':
+      return (p.sequence ?? []).map((n, i) => `${PACKET_FIELDS[i]}=${PACKET_FLAGS[n] ?? '?'}`).join(', ');
+    case 'ids':
+      return (p.sequence ?? []).map((n, i) => `${IDS_SENSORS[i]} ${n}`).join(', ');
     case 'passphrase':
       return `"${p.answer ?? ''}"`;
   }
 }
+
+export const channelName = (n: number) => `CH${String(n).padStart(2, '0')}`;
 
 interface PartProps {
   p: PuzzleView;
@@ -243,6 +254,161 @@ function Firewall({ p, canAct, tap, onSolve }: PartProps) {
         <div className="btn-row">
           <button className="btn btn--primary" disabled={vals.some((v) => !v)} onClick={() => onSolve(vals)}>
             Push ruleset
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A tuning dial with 40 channels. Tune, lock the channel, repeat. */
+function Sweep({ p, canAct, tap, onSolve }: PartProps) {
+  const [ch, setCh] = useState(0);
+  const [seq, setSeq] = useState<number[]>([]);
+  useEffect(() => setSeq([]), [p.tries]);
+  const turn = (d: number) => {
+    tap();
+    setCh((ch + d + SWEEP_CHANNELS) % SWEEP_CHANNELS);
+  };
+  const a = (ch / SWEEP_CHANNELS) * 360;
+  return (
+    <>
+      <div className="puzzle__sweep">
+        <svg className="puzzle__dial" viewBox="-60 -60 120 120" aria-hidden="true">
+          <circle r={52} className="puzzle__dial-face" />
+          {Array.from({ length: SWEEP_CHANNELS }, (_, i) => {
+            const t = (i / SWEEP_CHANNELS) * Math.PI * 2 - Math.PI / 2;
+            const long = i % 5 === 0;
+            return <line key={i} x1={Math.cos(t) * (long ? 40 : 45)} y1={Math.sin(t) * (long ? 40 : 45)} x2={Math.cos(t) * 50} y2={Math.sin(t) * 50} className={`puzzle__tick ${long ? 'is-long' : ''}`} />;
+          })}
+          <line x1={0} y1={0} x2={0} y2={-38} className="puzzle__needle" style={{ transform: `rotate(${a}deg)` }} />
+          <circle r={5} className="puzzle__hub" />
+        </svg>
+        <div className="stack">
+          <span className="puzzle__readout" aria-live="polite">
+            {channelName(ch)}
+          </span>
+          {canAct && (
+            <div className="btn-row">
+              <button className="btn btn--small" aria-label="Tune down 5" onClick={() => turn(-5)}>
+                ◀◀
+              </button>
+              <button className="btn btn--small" aria-label="Tune down" onClick={() => turn(-1)}>
+                ◀
+              </button>
+              <button className="btn btn--small" aria-label="Tune up" onClick={() => turn(1)}>
+                ▶
+              </button>
+              <button className="btn btn--small" aria-label="Tune up 5" onClick={() => turn(5)}>
+                ▶▶
+              </button>
+            </div>
+          )}
+          <p className="puzzle__known-row">
+            Hops:{' '}
+            {Array.from({ length: p.length }, (_, i) => (
+              <span key={i} className="puzzle__slot">
+                {seq[i] !== undefined ? channelName(seq[i]!) : p.revealed[i] !== null ? <em>{channelName(Number(p.revealed[i]))}</em> : '----'}
+              </span>
+            ))}
+          </p>
+        </div>
+      </div>
+      {canAct && (
+        <div className="btn-row">
+          <button className="btn" disabled={!seq.length} onClick={() => setSeq([])}>
+            Clear
+          </button>
+          <button className="btn" disabled={seq.length >= p.length || seq.at(-1) === ch} onClick={() => (tap(), setSeq([...seq, ch]))}>
+            Lock {channelName(ch)}
+          </button>
+          <button className="btn btn--primary" disabled={seq.length !== p.length} onClick={() => onSolve(seq)}>
+            Handshake ({seq.length}/{p.length})
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Header flag fields, each two bits. */
+function Packet({ p, canAct, tap, onSolve }: PartProps) {
+  const [vals, setVals] = useState<number[]>(() => p.revealed.map((v) => (v === null ? 0 : Number(v))));
+  useEffect(() => setVals((old) => p.revealed.map((v, i) => (v === null ? (old[i] ?? 0) : Number(v)))), [p.revealed.join(',')]);
+  return (
+    <>
+      <div className="puzzle__packet" role="group" aria-label="Header fields">
+        {vals.map((v, i) => {
+          const known = p.revealed[i] !== null;
+          return (
+            <button
+              key={i}
+              type="button"
+              className={`puzzle__field ${known ? 'is-known' : ''} ${v ? 'is-lit' : ''}`}
+              disabled={!canAct || known}
+              aria-label={`${PACKET_FIELDS[i]} flag ${PACKET_FLAGS[v]}`}
+              onClick={() => {
+                tap();
+                setVals(vals.map((x, j) => (j === i ? (x + 1) % PACKET_FLAGS.length : x)));
+              }}
+            >
+              <span className="puzzle__field-name">{PACKET_FIELDS[i]}</span>
+              <span className="puzzle__field-val">{PACKET_FLAGS[v]}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="hint">Click a field to cycle 00 → 01 → 10 → 11.</p>
+      {canAct && (
+        <div className="btn-row">
+          <button className="btn btn--primary" onClick={() => onSolve(vals)}>
+            Inject packet
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Sensor sliders, 1 to 5. */
+function Ids({ p, canAct, tap, onSolve }: PartProps) {
+  const [vals, setVals] = useState<number[]>(() => p.revealed.map((v) => (v === null ? 1 : Number(v))));
+  useEffect(() => setVals((old) => p.revealed.map((v, i) => (v === null ? (old[i] ?? 1) : Number(v)))), [p.revealed.join(',')]);
+  return (
+    <>
+      <div className="puzzle__ids" role="group" aria-label="Sensors">
+        {vals.map((v, i) => {
+          const known = p.revealed[i] !== null;
+          return (
+            <label key={i} className={`puzzle__sensor ${known ? 'is-known' : ''}`}>
+              <span className="puzzle__bars" aria-hidden="true">
+                {Array.from({ length: IDS_LEVELS }, (_, k) => (
+                  <span key={k} className={IDS_LEVELS - k <= v ? 'is-on' : ''} />
+                ))}
+              </span>
+              <input
+                type="range"
+                min={1}
+                max={IDS_LEVELS}
+                value={v}
+                disabled={!canAct || known}
+                aria-label={`${IDS_SENSORS[i]} threshold`}
+                onChange={(e) => {
+                  tap();
+                  setVals(vals.map((x, j) => (j === i ? Number(e.target.value) : x)));
+                }}
+              />
+              <span>
+                {IDS_SENSORS[i]} {v}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      {canAct && (
+        <div className="btn-row">
+          <button className="btn btn--primary" onClick={() => onSolve(vals)}>
+            Arm thresholds
           </button>
         </div>
       )}

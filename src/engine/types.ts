@@ -112,7 +112,7 @@ export interface NetNode {
   parentId: string | null;
 }
 
-export type PuzzleKind = 'portknock' | 'rotors' | 'passphrase' | 'routing' | 'firewall';
+export type PuzzleKind = 'portknock' | 'rotors' | 'passphrase' | 'routing' | 'firewall' | 'sweep' | 'packet' | 'ids';
 /**
  * and: the hack check and the puzzle are both needed.
  * or: either one opens the node.
@@ -125,7 +125,10 @@ export interface Puzzle {
   mode: PuzzleMode;
   /** What players are told: a riddle, an intercepted cipher, a sticky note. */
   clue: string;
-  /** portknock: port indexes in order; rotors: each rotor's position 0-7; routing: relays 0-8 in hop order. */
+  /**
+   * portknock: port indexes in order; rotors: each rotor's position 0-7; routing: relays 0-8 in hop order;
+   * sweep: channels 0-39 in order; packet: each flag field 0-3; ids: each sensor threshold 1-5.
+   */
   sequence?: number[];
   /** passphrase: the answer (case, spaces and punctuation are ignored). */
   answer?: string;

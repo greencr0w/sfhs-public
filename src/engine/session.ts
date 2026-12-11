@@ -473,7 +473,13 @@ const PUZZLE_NAMES: Record<string, string> = {
   passphrase: 'passphrase',
   routing: 'packet routing',
   firewall: 'firewall rules',
+  sweep: 'signal sweep',
+  packet: 'packet filter',
+  ids: 'intrusion detector',
 };
+
+/** A wrong answer that is loud: it sets off countermeasures that only fire on bad failures. */
+const LOUD_PUZZLES = new Set(['routing', 'ids']);
 
 /** A successful check on a node whose puzzle it doesn't simply open: the check half is done, or a hint. */
 function puzzleProgress(s: Session, node: NetNode, result: CheckResult): HackOutcome {
@@ -521,7 +527,7 @@ export function solvePuzzle(enc: Encounter, session: Session, rs: Ruleset, nodeI
   }
   ns.puzzleTries = (ns.puzzleTries ?? 0) + 1;
   recordFailure(s, who?.id);
-  pushLog(s, 'failure', 'puzzle-wrong', `REJECTED: wrong ${what} on ${node.name}.`, { nodeId });
+  pushLog(s, 'failure', 'puzzle-wrong', p.kind === 'ids' ? `IDS TRIPPED: a sensor on ${node.name} flags the intrusion.` : `REJECTED: wrong ${what} on ${node.name}.`, { nodeId });
   if (p.kind === 'routing' && who && who.maxCp > 0) {
     const dice = Math.max(1, rs.threatStats(node.tier).damageDice);
     const dmg = rollDice(dice, 6, opts.rng).reduce((a, b) => a + b, 0);
@@ -535,8 +541,8 @@ export function solvePuzzle(enc: Encounter, session: Session, rs: Ruleset, nodeI
   if (!s.root) {
     for (const trap of trapsGuarding(enc, s, nodeId)) {
       const trig = triggerOf(rs, trap);
-      // A bad route is a loud failure, like missing a check by 5.
-      if (trig === 'fail' || (trig === 'fail5' && p.kind === 'routing')) fireTrap(enc, s, rs, trap, who?.id, opts);
+      // A bad route or a tripped IDS is a loud failure, like missing a check by 5.
+      if (trig === 'fail' || (trig === 'fail5' && LOUD_PUZZLES.has(p.kind))) fireTrap(enc, s, rs, trap, who?.id, opts);
     }
   }
   if (s.failures === enc.failureThreshold) {

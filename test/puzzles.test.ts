@@ -100,6 +100,28 @@ describe('node puzzles', () => {
     expect(s.hackers.h1!.cp).toBeLessThan(s0.hackers.h1!.cp);
   });
 
+  it('a tripped IDS sets off countermeasures that only fire on bad failures', () => {
+    const { enc, ids } = sampleNetwork();
+    let e: Encounter = { ...enc, nodes: enc.nodes.map((n) => (n.id === ids.dir ? { ...n, puzzle: { kind: 'ids', mode: 'or', clue: '', sequence: [2, 4, 1] } as Puzzle } : n)) };
+    const alarm = { ...enc.nodes[1]!, id: 'al1', type: 'alarm' as const, name: 'Siren', parentId: ids.entry!, trigger: 'fail5' as const, armed: true, guards: [ids.dir!], variant: 'siren', locked: true };
+    e = { ...e, nodes: [...e.nodes, alarm] };
+    const s = act(e, startSession(e, eg), { type: 'solvePuzzle', nodeId: ids.dir!, answer: [2, 4, 2] });
+    expect(s.nodes.al1!.fired).toBe(true);
+    expect(s.log.some((l) => /IDS TRIPPED/.test(l.text))).toBe(true);
+    // A wrong firewall answer is quieter: fail5 traps stay put.
+    const e2: Encounter = { ...e, nodes: e.nodes.map((n) => (n.id === ids.dir ? { ...n, puzzle: { kind: 'firewall', mode: 'or', clue: '', rules: ['SSH'] } as Puzzle } : n)) };
+    expect(act(e2, startSession(e2, eg), { type: 'solvePuzzle', nodeId: ids.dir!, answer: ['TLS'] }).nodes.al1!.fired).toBeFalsy();
+  });
+
+  it('sweep, packet and IDS puzzles check their shape', () => {
+    expect(puzzleProblems({ kind: 'sweep', mode: 'and', clue: '', sequence: [5, 5] })).not.toEqual([]);
+    expect(puzzleProblems({ kind: 'sweep', mode: 'and', clue: '', sequence: [5, 39, 5] })).toEqual([]);
+    expect(puzzleProblems({ kind: 'packet', mode: 'and', clue: '', sequence: [0, 0, 0] })).not.toEqual([]);
+    expect(puzzleProblems({ kind: 'packet', mode: 'and', clue: '', sequence: [0, 3, 1] })).toEqual([]);
+    expect(puzzleProblems({ kind: 'ids', mode: 'and', clue: '', sequence: [0, 3] })).not.toEqual([]);
+    expect(checkAnswer({ kind: 'ids', mode: 'and', clue: '', sequence: [1, 5] }, [1, 5])).toBe(true);
+  });
+
   it('passwords and root still open a node with a waiting puzzle', () => {
     const { enc, id } = withPuzzle(knock);
     const e: Encounter = { ...enc, nodes: enc.nodes.map((n) => (n.id === id ? { ...n, password: 'swordfish' } : n)) };
@@ -145,7 +167,7 @@ describe('node puzzles', () => {
   });
 
   it('makes valid random puzzles, a Caesar clue, and catches bad designs', () => {
-    for (const k of ['portknock', 'rotors', 'passphrase', 'routing', 'firewall'] as const) expect(puzzleProblems(randomPuzzle(k, 'and', seededRng(7)))).toEqual([]);
+    for (const k of ['portknock', 'rotors', 'passphrase', 'routing', 'firewall', 'sweep', 'packet', 'ids'] as const) expect(puzzleProblems(randomPuzzle(k, 'and', seededRng(7)))).toEqual([]);
     expect(caesar('Abc xyz', 3)).toBe('Def abc');
     expect(cipherClue('esper', 1)).toContain('FTQFS');
     expect(puzzleProblems({ kind: 'routing', mode: 'and', clue: '', sequence: [0, 8, 4] })).not.toEqual([]);

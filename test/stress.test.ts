@@ -40,6 +40,7 @@ function bigNetwork(settings: Encounter['settings']) {
   add('sec', 'security', 'entry', { puzzle: { kind: 'firewall', mode: 'and', clue: 'CLUE2X', rules: ['ICMP', 'FTP'] } });
   add('vault', 'data', 'dir', { puzzle: { kind: 'routing', mode: 'or', clue: 'CLUE3X', sequence: [0, 4, 8] } });
   add('knock', 'data', 'fw', { puzzle: { kind: 'portknock', mode: 'and', clue: 'CLUE4X', sequence: [11, 0, 5] } });
+  add('ids', 'control', 'sec', { puzzle: { kind: 'ids', mode: 'hints', clue: 'CLUE5X', sequence: [2, 5, 1] } });
   add('mem', 'data', 'sec', { membersOnly: true, locked: false });
   add('root', 'root', 'fw', { password: 'PASSWORDBX' });
   add('rev', 'reveal', 'dir');
@@ -92,7 +93,7 @@ function randomAction(r: () => number, enc: Encounter, s: Session): Action {
     () => ({
       type: 'solvePuzzle',
       nodeId: node(),
-      answer: pick(r, ['PUZZLEWORDX', 'puzzle word x', 'nope', ['ICMP', 'FTP'], ['icmp', 'ftp'], ['SSH', 'FTP'], [0, 4, 8], [0, 1, 2], [11, 0, 5], [11, '0', 5], null, { length: 3 }, 'x'.repeat(500)] as unknown[]),
+      answer: pick(r, ['PUZZLEWORDX', 'puzzle word x', 'nope', ['ICMP', 'FTP'], ['icmp', 'ftp'], ['SSH', 'FTP'], [0, 4, 8], [0, 1, 2], [11, 0, 5], [11, '0', 5], [2, 5, 1], null, { length: 3 }, 'x'.repeat(500)] as unknown[]),
     }),
     () => ({ type: 'spotDecoy', nodeId: node(), check: check() }),
     () => ({ type: 'useControl', nodeId: node() }),

@@ -79,8 +79,8 @@ export function Help() {
           </li>
           <li>
             <strong>Puzzles (ICE minigames).</strong> Tick "Add a puzzle" on any node that isn't a countermeasure: port knock, cipher rotors, passphrase,
-            packet routing or firewall rules. Choose whether the hack check and the puzzle are both needed, either one is enough, or only the puzzle opens it
-            and each successful check reveals a hint. A wrong answer counts as a failure, and a bad packet route costs CP. Players never receive the answer;
+            packet routing, firewall rules, signal sweep, packet crafting or IDS thresholds. Choose whether the hack check and the puzzle are both needed, either one is enough, or only the puzzle opens it
+            and each successful check reveals a hint. A wrong answer counts as a failure, a bad packet route costs CP, and a tripped IDS sets off countermeasures that only fire on bad failures. Players never receive the answer;
             you see it on the run screen. A password or root access still gets past a puzzle.
           </li>
           <li>Your work saves by itself. Use Export now and then to keep a backup file.</li>
