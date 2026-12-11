@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { findRuleset } from '../rulesets';
 import { go, useHashRoute, useStorageTick } from './hooks';
 import { APP_NAME, APP_SUBTITLE } from './meta';
@@ -12,6 +12,10 @@ import { Play } from './screens/Play';
 import { Run } from './screens/Run';
 import { loadAll, loadEncounter, loadPrefs, loadSession, savePrefs } from './storage';
 import type { Prefs } from './storage';
+import { GlitchLayer } from './components/GlitchLayer';
+import { trigger } from './fx';
+import type { GlitchLevel } from './fx';
+import { play, setVolume } from './sound';
 
 export function App() {
   useStorageTick();
@@ -32,7 +36,20 @@ export function App() {
   useEffect(() => {
     document.body.classList.toggle('scanlines', prefs.scanlines && !prefs.reduceMotion);
     document.body.classList.toggle('reduce-motion', prefs.reduceMotion);
+    setVolume(prefs.volume);
   }, [prefs]);
+
+  // Soft clicks on buttons and links.
+  const clicks = prefs.sound && prefs.uiSounds;
+  useEffect(() => {
+    if (!clicks) return;
+    const onDown = (e: PointerEvent) => {
+      const el = e.target as Element | null;
+      if (el?.closest?.('button, .btn, a, select, summary, input[type="checkbox"], input[type="radio"]')) play('click');
+    };
+    window.addEventListener('pointerdown', onDown);
+    return () => window.removeEventListener('pointerdown', onDown);
+  }, [clicks]);
 
   const isPlayerWindow = view === 'play';
   let body: React.ReactNode;
@@ -71,15 +88,10 @@ export function App() {
         )}
         <span className="spacer" />
         <StatusReadout online={!!auth.server} />
-        <label className="check" title="Scanlines, screen glow, grain and flicker">
-          <input type="checkbox" checked={prefs.scanlines} onChange={(e) => setPref({ scanlines: e.target.checked })} /> CRT
-        </label>
-        <label className="check" title="Terminal beeps, alarms and trace ticks">
+        <label className="check" title="Terminal beeps, alarms, static and trace pings">
           <input type="checkbox" checked={prefs.sound} onChange={(e) => setPref({ sound: e.target.checked })} /> Sound
         </label>
-        <label className="check">
-          <input type="checkbox" checked={prefs.reduceMotion} onChange={(e) => setPref({ reduceMotion: e.target.checked })} /> Reduce motion
-        </label>
+        <EffectsMenu prefs={prefs} setPref={setPref} />
         {!isPlayerWindow && auth.server && (
           <>
             <a className="link" href="#/join">
@@ -108,7 +120,93 @@ export function App() {
         )}
       </header>
       <main>{body}</main>
+      {!prefs.reduceMotion && (
+        <GlitchLayer level={prefs.glitches} ambient={view !== 'edit'} sound={prefs.sound && !isPlayerWindow} />
+      )}
     </div>
+  );
+}
+
+const LEVELS: { id: GlitchLevel; label: string }[] = [
+  { id: 'off', label: 'Off' },
+  { id: 'subtle', label: 'Subtle' },
+  { id: 'intense', label: 'Intense' },
+];
+
+/** Screen and sound settings, in a drop-down so the top bar stays short. */
+function EffectsMenu({ prefs, setPref }: { prefs: Prefs; setPref: (p: Partial<Prefs>) => void }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: PointerEvent) => {
+      if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false;
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && ref.current) ref.current.open = false;
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', esc);
+    };
+  }, []);
+  const glitchOff = prefs.reduceMotion;
+  return (
+    <details className="fxmenu" ref={ref}>
+      <summary className="link" title="Screen effects, glitches and volume">
+        Effects
+      </summary>
+      <div className="fxmenu__panel">
+        <label className="check" title="Scanlines, screen glow, grain and flicker">
+          <input type="checkbox" checked={prefs.scanlines} onChange={(e) => setPref({ scanlines: e.target.checked })} /> CRT screen
+        </label>
+        <div className="fxmenu__row fxmenu__row--stack">
+          <span className={glitchOff ? 'hint' : ''}>Static &amp; glitches</span>
+          <div className="seg seg--small" role="radiogroup" aria-label="Static and glitches">
+            {LEVELS.map((l) => (
+              <label key={l.id} className={prefs.glitches === l.id ? 'on' : ''}>
+                <input type="radio" name="fx-glitches" checked={prefs.glitches === l.id} disabled={glitchOff} onChange={() => setPref({ glitches: l.id })} />
+                {l.label}
+              </label>
+            ))}
+          </div>
+        </div>
+        {glitchOff && <p className="hint fxmenu__note">Off while Reduce motion is on.</p>}
+        <label className="check">
+          <input type="checkbox" checked={prefs.reduceMotion} onChange={(e) => setPref({ reduceMotion: e.target.checked })} /> Reduce motion
+        </label>
+        <hr />
+        <label className="fxmenu__row" title="Master volume">
+          <span className={prefs.sound ? '' : 'hint'}>Volume</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={prefs.volume}
+            disabled={!prefs.sound}
+            onChange={(e) => setPref({ volume: Number(e.target.value) })}
+            onPointerUp={() => play('success')}
+            aria-label="Volume"
+          />
+          <span className="fxmenu__val">{Math.round(prefs.volume * 100)}%</span>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={prefs.uiSounds} disabled={!prefs.sound} onChange={(e) => setPref({ uiSounds: e.target.checked })} /> Button clicks
+          and typing sounds
+        </label>
+        {!prefs.sound && <p className="hint fxmenu__note">Sound is off. Tick Sound in the top bar to hear effects.</p>}
+        <div className="fxmenu__row">
+          <span>Try it</span>
+          <button type="button" className="btn btn--small" disabled={glitchOff || prefs.glitches === 'off'} onClick={() => trigger('static', 2, true)}>
+            Static
+          </button>
+          <button type="button" className="btn btn--small" disabled={glitchOff || prefs.glitches === 'off'} onClick={() => trigger('glitch', 2, true)}>
+            Glitch
+          </button>
+        </div>
+      </div>
+    </details>
   );
 }
 

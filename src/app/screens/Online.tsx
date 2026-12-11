@@ -10,6 +10,8 @@ import { signOut, signedIn, useAuth } from '../session-store';
 import { loadEncounter, loadSession } from '../storage';
 import type { Prefs } from '../storage';
 import { Console } from './Console';
+import { play } from '../sound';
+import { trigger } from '../fx';
 
 function Page({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -334,6 +336,18 @@ export function GoOnline({ encounter }: { encounter: Encounter }) {
 export function Room({ code, prefs }: { code: string; prefs: Prefs }) {
   const auth = useAuth();
   const remote = useRemote(code);
+  // A modem handshake and a burst of static when the link comes up, a glitch when it drops.
+  const [wasOpen, setWasOpen] = useState(false);
+  useEffect(() => {
+    if (remote.status === 'open' && !wasOpen) {
+      setWasOpen(true);
+      if (prefs.sound) play('connect');
+      trigger('static', 1);
+    } else if (remote.status !== 'open' && wasOpen) {
+      setWasOpen(false);
+      trigger('glitch', 2, prefs.sound);
+    }
+  }, [remote.status]);
   if (auth.checked && !auth.me) return <Login next={`room/${code}`} />;
   const { state, ctl } = remote;
   if (remote.status === 'closed')
