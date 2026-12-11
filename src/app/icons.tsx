@@ -15,7 +15,7 @@ export const NODE_ICON: Record<NodeType, string> = {
   data: 'module/data',
   control: 'module/control-generic',
   security: 'module/security',
-  threat: 'module/control-robot', // stopgap until a Threat icon is chosen
+  threat: 'module/threat',
   skill: 'skill/computers',
   alarm: 'trap/alarm',
   feedback: 'trap/feedback',

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Background, Controls, Handle, Position, ReactFlow, ReactFlowProvider } from '@xyflow/react';
-import type { Connection, Edge, Node, NodeChangeset, NodeProps } from '@xyflow/react';
+import { Background, BackgroundVariant, Controls, Handle, Position, ReactFlow, ReactFlowProvider, getSmoothStepPath } from '@xyflow/react';
+import type { Connection, Edge, EdgeProps, Node, NodeChangeset, NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import type { NodeType, Position as XY } from '../../engine';
 import { Icon, NODE_ICON } from '../icons';
+import { TYPE_LABEL } from '../labels';
 
 /** What the map needs to draw one node. Built from the GM's or the player's data. */
 export interface MapItem {
@@ -44,23 +45,31 @@ function NetNodeView({ data, selected }: NodeProps<FlowNode>) {
     item.tone ? `tone-${item.tone}` : '',
     selected ? 'is-selected' : '',
   ].join(' ');
+  const led = item.tone === 'danger' ? 'led--danger' : item.hackable ? 'led--hot' : item.open ? 'led--on' : 'led--off';
   return (
     <div className={cls}>
       {item.type !== 'entry' && <Handle type="target" position={Position.Top} />}
-      <Icon name={item.icon ?? NODE_ICON[item.type]} className="net-node__icon" />
-      <div className="net-node__name">{item.name}</div>
-      {item.tags && item.tags.length > 0 && (
-        <div className="net-node__tags">
-          {item.tags.map((t) => (
-            <span key={t} className="tag">
-              {t}
-            </span>
-          ))}
-        </div>
-      )}
+      <div className="net-node__head">
+        <span className={`led ${led}`} aria-hidden="true" />
+        <span className="net-node__type">{TYPE_LABEL[item.type] ?? item.type}</span>
+        <span className="net-node__tier">T{item.tier}</span>
+      </div>
+      <div className="net-node__body">
+        <Icon name={item.icon ?? NODE_ICON[item.type]} className="net-node__icon" />
+        <div className="net-node__name">{item.name}</div>
+        {item.tags && item.tags.length > 0 && (
+          <div className="net-node__tags">
+            {item.tags.map((t) => (
+              <span key={t} className="tag">
+                {t}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="net-node__meta">
-        <span>T{item.tier}</span>
-        {item.dc !== undefined && <span>DC {item.dc}</span>}
+        {item.dc !== undefined ? <span className="net-node__dc">DC {item.dc}</span> : <span className="net-node__dc">--</span>}
+        <span className="spacer" />
         <Icon
           name={item.open ? 'state/unlocked' : 'state/locked'}
           title={item.open ? 'Unlocked' : 'Locked'}
@@ -72,6 +81,31 @@ function NetNodeView({ data, selected }: NodeProps<FlowNode>) {
     </div>
   );
 }
+
+type TraceEdge = Edge<{ open: boolean; hidden: boolean }, 'trace'>;
+
+/** A right-angled circuit trace: dim and gated while the child is locked, live data packets once it is open. */
+function TraceEdgeView({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<TraceEdge>) {
+  const [path] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 0, offset: 18 });
+  const open = data?.open ?? false;
+  return (
+    <g className={`trace ${open ? 'trace--open' : 'trace--locked'}${data?.hidden ? ' trace--hidden' : ''}`}>
+      <path className="trace__glow" d={path} />
+      <path className="trace__line" d={path} />
+      {open && <path className="trace__packets" d={path} />}
+      <rect className="trace__pad" x={sourceX - 3} y={sourceY - 1} width={6} height={6} />
+      <rect className="trace__pad" x={targetX - 3} y={targetY - 5} width={6} height={6} />
+      {!open && (
+        <g className="trace__gate" transform={`translate(${targetX} ${targetY - 16})`}>
+          <rect x={-6} y={-6} width={12} height={12} />
+          <path d="M-3 -3L3 3M3 -3L-3 3" />
+        </g>
+      )}
+    </g>
+  );
+}
+
+const edgeTypes = { trace: TraceEdgeView };
 
 const nodeTypes = { net: NetNodeView };
 
@@ -105,7 +139,7 @@ function MapInner({ items, selectedId, onSelect, editable = false, onMove, onLin
     setNodes(toFlow(items, selectedId, editable));
   }, [items, selectedId, editable]);
 
-  const edges: Edge[] = useMemo(() => {
+  const edges: TraceEdge[] = useMemo(() => {
     const ids = new Set(items.map((i) => i.id));
     return items
       .filter((i) => i.parentId && ids.has(i.parentId))
@@ -113,17 +147,19 @@ function MapInner({ items, selectedId, onSelect, editable = false, onMove, onLin
         id: `${i.parentId}->${i.id}`,
         source: i.parentId!,
         target: i.id,
-        className: i.open ? 'edge-open' : 'edge-locked',
+        type: 'trace' as const,
+        data: { open: i.open, hidden: !!i.hiddenFromPlayers },
         selectable: false,
         deletable: false,
       }));
   }, [items]);
 
   return (
-    <ReactFlow<FlowNode, Edge>
+    <ReactFlow<FlowNode, TraceEdge>
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       onNodesChange={(changes: NodeChangeset<FlowNode>) => setNodes((ns) => changes.applyTo(ns))}
       onNodeClick={(_, n) => onSelect(n.id)}
       onPaneClick={() => onSelect(null)}
@@ -140,7 +176,8 @@ function MapInner({ items, selectedId, onSelect, editable = false, onMove, onLin
       minZoom={0.2}
       proOptions={{ hideAttribution: false }}
     >
-      <Background gap={20} size={1} color="#0f3d1f" />
+      <Background id="fine" variant={BackgroundVariant.Dots} gap={20} size={1.2} color="#0f4422" />
+      <Background id="coarse" variant={BackgroundVariant.Lines} gap={100} lineWidth={1} color="#0a2a15" />
       <Controls showInteractive={false} />
     </ReactFlow>
   );
@@ -148,7 +185,7 @@ function MapInner({ items, selectedId, onSelect, editable = false, onMove, onLin
 
 export function NetworkMap(props: NetworkMapProps) {
   return (
-    <div className={`map${props.editable ? "" : " map--readonly"}`}>
+    <div className={`map${props.editable ? '' : ' map--readonly'}`}>
       <ReactFlowProvider>
         <MapInner {...props} />
       </ReactFlowProvider>

@@ -60,16 +60,19 @@ export function App() {
       <header className="topbar">
         {isPlayerWindow ? (
           <span className="brand">
-            {APP_NAME} <small>{ruleset?.terminology.relay ?? ''} link</small>
+            <BrandMark />
+            <span className="brand__name">{APP_NAME}</span> <small>{ruleset?.terminology.relay ?? ''} link</small>
           </span>
         ) : (
           <a className="brand" href="#/" onClick={() => go('')}>
-            {APP_NAME} <small>{APP_SUBTITLE}</small>
+            <BrandMark />
+            <span className="brand__name">{APP_NAME}</span> <small>{APP_SUBTITLE}</small>
           </a>
         )}
         <span className="spacer" />
-        <label className="check">
-          <input type="checkbox" checked={prefs.scanlines} onChange={(e) => setPref({ scanlines: e.target.checked })} /> Scanlines
+        <StatusReadout online={!!auth.server} />
+        <label className="check" title="Scanlines, screen glow, grain and flicker">
+          <input type="checkbox" checked={prefs.scanlines} onChange={(e) => setPref({ scanlines: e.target.checked })} /> CRT
         </label>
         <label className="check" title="Terminal beeps, alarms and trace ticks">
           <input type="checkbox" checked={prefs.sound} onChange={(e) => setPref({ sound: e.target.checked })} /> Sound
@@ -106,6 +109,35 @@ export function App() {
       </header>
       <main>{body}</main>
     </div>
+  );
+}
+
+function BrandMark() {
+  return (
+    <svg className="brand__mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M2 2h20v20H2z" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M6 8l4 4-4 4M12 16h6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" />
+    </svg>
+  );
+}
+
+/** Decorative status lights and a local clock in the title bar. */
+function StatusReadout({ online }: { online: boolean }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <span className="status" aria-hidden="true">
+      <span className="status__item">
+        <span className="led led--on" /> SYS
+      </span>
+      <span className="status__item">
+        <span className={`led ${online ? 'led--on' : 'led--idle'}`} /> {online ? 'NET' : 'LOCAL'}
+      </span>
+      <span className="status__clock">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</span>
+    </span>
   );
 }
 

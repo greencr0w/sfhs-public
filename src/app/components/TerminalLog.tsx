@@ -35,17 +35,33 @@ export function TerminalLog({ entries, reduceMotion, showGmOnly = false }: { ent
   }, [shown.length, chars]);
 
   return (
-    <div className="terminal" role="log" aria-live="polite" aria-label="Terminal log">
-      {shown.map((e) => (
-        <div key={e.id} className={`terminal__line terminal__line--${e.kind}${e.gmOnly ? ' terminal__line--gmonly' : ''}`}>
-          <span className="terminal__prompt" aria-hidden="true">
-            {e.kind === 'failure' ? '!!' : e.kind === 'warning' ? '/!\\' : e.kind === 'gm' ? 'GM' : '>'}
-          </span>{' '}
-          {e.id === typingId ? e.text.slice(0, chars) : e.text}
-          {e.id === typingId && <span className="cursor">_</span>}
-        </div>
-      ))}
-      <div ref={end} />
-    </div>
+    <section className="syslog" aria-label="Log">
+      <header className="syslog__head">
+        <span className="led led--on led--blink" aria-hidden="true" />
+        <span className="syslog__title">Syslog</span>
+        <span className="syslog__path" aria-hidden="true">
+          tail -f /var/log/intrusion
+        </span>
+        <span className="spacer" />
+        <span className="syslog__count">{shown.length} ln</span>
+      </header>
+      <div className="terminal" role="log" aria-live="polite" aria-label="Terminal log">
+        {shown.map((e) => (
+          <div key={e.id} className={`terminal__line terminal__line--${e.kind}${e.gmOnly ? ' terminal__line--gmonly' : ''}`}>
+            <span className="terminal__ts" aria-hidden="true">
+              {String(e.id).padStart(4, '0')}
+            </span>
+            <span className="terminal__prompt" aria-hidden="true">
+              {PROMPT[e.kind] ?? '[>]'}
+            </span>{' '}
+            {e.id === typingId ? e.text.slice(0, chars) : e.text}
+            {e.id === typingId && <span className="cursor">█</span>}
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+    </section>
   );
 }
+
+const PROMPT: Record<string, string> = { success: '[+]', failure: '[!]', warning: '[*]', gm: '[GM]', info: '[>]' };
