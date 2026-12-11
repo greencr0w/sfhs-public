@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Encounter, Ruleset, Session } from '../../engine';
 import { useLocalController } from '../controller';
 import { go } from '../hooks';
@@ -17,9 +18,7 @@ export function Run({ encounter, ruleset, session, prefs }: { encounter: Encount
       coach={encounter.tutorial ? (view, selected) => <Tutorial view={view} selected={selected} /> : undefined}
       toolbarExtra={
         <>
-          <button className="btn" onClick={() => window.open(`#/play/${encounter.id}`, `eghs-play-${encounter.id}`, 'popup,width=1100,height=800')}>
-            Player window
-          </button>
+          <PlayerWindowButton encounterId={encounter.id} />
           <GoOnline encounter={encounter} />
           <button className="btn" onClick={() => go(`edit/${encounter.id}`)}>
             Edit
@@ -27,5 +26,50 @@ export function Run({ encounter, ruleset, session, prefs }: { encounter: Encount
         </>
       }
     />
+  );
+}
+
+/**
+ * Opens (or brings back) the table-mode player view in its own window.
+ * A second press used to reload the old window behind the GM screen, which looked like nothing
+ * happened, and a blocked popup failed without a word. Now the window is focused, and if the
+ * browser refuses to open it the GM gets a plain link instead.
+ */
+function PlayerWindowButton({ encounterId }: { encounterId: string }) {
+  const [blocked, setBlocked] = useState(false);
+  const href = `#/play/${encounterId}`;
+  const open = () => {
+    let win: Window | null = null;
+    try {
+      win = window.open(href, `eghs-play-${encounterId}`, 'popup,width=1100,height=800');
+    } catch {
+      win = null;
+    }
+    if (!win) {
+      setBlocked(true);
+      return;
+    }
+    setBlocked(false);
+    try {
+      win.focus();
+    } catch {
+      /* some browsers refuse focus(); the window is still open */
+    }
+  };
+  return (
+    <>
+      <button className="btn" onClick={open} title="Show players only what they have found, on a second screen">
+        Player window
+      </button>
+      {blocked && (
+        <span className="hint" role="status">
+          The browser blocked the window.{' '}
+          <a href={href} target="_blank">
+            Open the player view in a new tab
+          </a>{' '}
+          or allow popups for this site.
+        </span>
+      )}
+    </>
   );
 }
