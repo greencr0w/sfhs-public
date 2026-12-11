@@ -80,7 +80,28 @@ export interface ActionContext {
   now?: number;
   /** Secret rolls: hackers may only ask the server to roll; their own totals are refused. */
   secretRolls?: boolean;
+  /** One check per round for each hacker (online rooms, on unless the GM turns it off). */
+  oneCheckPerRound?: boolean;
 }
+
+/**
+ * Actions that use up a hacker's turn under "one check per round": every check,
+ * plus the repeatable extras (help, talent restore, engineer bypass). Passwords,
+ * root opens, controls, search and disconnect stay free.
+ */
+export const TURN_ACTIONS = new Set<Action['type']>([
+  'hack',
+  'spotDecoy',
+  'threat',
+  'threatHelp',
+  'lockoutBypass',
+  'traceFight',
+  'purgeCopy',
+  'cleanse',
+  'assist',
+  'talentRestore',
+  'engineerBypass',
+]);
 
 export class ActionError extends Error {}
 
@@ -140,6 +161,19 @@ export function applyAction(enc: Encounter, session: Session, rs: Ruleset, actio
   if (!allowed(ctx.role, action)) throw new ActionError(ctx.role === 'spectator' ? 'Spectators can only watch' : 'Only the GM can do that');
   if (ctx.role === 'hacker' && (!ctx.actor || !session.hackers[ctx.actor])) throw new ActionError('You are not a hacker in this session');
   if (ctx.role === 'hacker') checkHackerReach(enc, session, action, ctx.actor!);
+  const limited = ctx.role === 'hacker' && !!ctx.oneCheckPerRound && TURN_ACTIONS.has(action.type);
+  if (limited) {
+    const wait = S.checkWait(enc, session, rs, ctx.actor!, ctx.now ?? Date.now());
+    if (wait === Infinity) throw new ActionError('You have made your check this round. Wait for the GM to start the next round.');
+    if (wait > 0) throw new ActionError(`You have made your check this round. Next check in ${Math.ceil(wait / 1000)} s.`);
+  }
+  let next = run(enc, session, rs, action, ctx);
+  if (limited && next === session) next = structuredClone(session);
+  if (limited && next.hackers[ctx.actor!]) next.hackers[ctx.actor!]!.lastCheck = { round: session.round, at: ctx.now ?? Date.now() };
+  return next;
+}
+
+function run(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx: ActionContext): Session {
   const o = { rng: ctx.rng, now: ctx.now ?? Date.now() };
   const actor = ctx.actor;
   const c = (check: CheckInput) => sanitizeCheck(prepareCheck(rs, check ?? ({} as CheckInput), ctx));

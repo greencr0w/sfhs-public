@@ -29,6 +29,7 @@ export function newCode(): string {
 export type RoomCommand =
   | { type: 'assign'; userId: number; hackerId: string | 'new' | null }
   | { type: 'secretRolls'; on: boolean }
+  | { type: 'checkLimit'; on: boolean }
   | { type: 'undo' }
   | { type: 'updateEncounter'; encounter: unknown };
 
@@ -62,6 +63,8 @@ export class Room {
     public assignments: Record<number, string>,
     public secretRolls: boolean,
     private db: DB,
+    /** One check per round for each hacker. */
+    public checkLimit = true,
   ) {}
 
   role(userId: number): Role {
@@ -84,7 +87,7 @@ export class Room {
   /** The state one person may see. Only the GM's copy holds secrets. */
   stateFor(user: User) {
     const role = this.role(user.id);
-    const view = buildView(this.encounter, this.session, this.ruleset, { gm: role === 'gm', secretRolls: this.secretRolls });
+    const view = buildView(this.encounter, this.session, this.ruleset, { gm: role === 'gm', secretRolls: this.secretRolls, oneCheckPerRound: this.checkLimit });
     return {
       t: 'state' as const,
       code: this.code,
@@ -92,6 +95,7 @@ export class Room {
       you: { userId: user.id, username: user.username, hackerId: role === 'hacker' ? this.assignments[user.id]! : null },
       ruleset: { id: this.ruleset.id, version: this.ruleset.version },
       secretRolls: this.secretRolls,
+      checkLimit: this.checkLimit,
       canUndo: role === 'gm' && this.undo.length > 0,
       members: this.members(),
       view,
@@ -145,6 +149,7 @@ export class Room {
       role,
       actor: role === 'hacker' ? this.assignments[user.id] : typeof gmActor === 'string' ? gmActor : undefined,
       secretRolls: this.secretRolls,
+      oneCheckPerRound: this.checkLimit,
       now,
     });
     if (action.type === 'reset') this.undo = [];
@@ -170,6 +175,9 @@ export class Room {
       }
       case 'secretRolls':
         this.secretRolls = !!cmd.on;
+        break;
+      case 'checkLimit':
+        this.checkLimit = !!cmd.on;
         break;
       case 'undo': {
         const prev = this.undo.pop();
@@ -207,8 +215,16 @@ export class Room {
 
   save() {
     this.db
-      .prepare('UPDATE rooms SET encounter = ?, session = ?, assignments = ?, secret_rolls = ?, updated_at = ? WHERE code = ?')
-      .run(JSON.stringify(this.encounter), JSON.stringify(this.session), JSON.stringify(this.assignments), this.secretRolls ? 1 : 0, Date.now(), this.code);
+      .prepare('UPDATE rooms SET encounter = ?, session = ?, assignments = ?, secret_rolls = ?, check_limit = ?, updated_at = ? WHERE code = ?')
+      .run(
+        JSON.stringify(this.encounter),
+        JSON.stringify(this.session),
+        JSON.stringify(this.assignments),
+        this.secretRolls ? 1 : 0,
+        this.checkLimit ? 1 : 0,
+        Date.now(),
+        this.code,
+      );
   }
 
   close() {
@@ -264,7 +280,7 @@ export class Rooms {
     const hit = this.live.get(c);
     if (hit) return hit;
     const row = this.db.prepare('SELECT * FROM rooms WHERE code = ?').get(c) as
-      | { code: string; owner_id: number; encounter: string; session: string; assignments: string; secret_rolls: number }
+      | { code: string; owner_id: number; encounter: string; session: string; assignments: string; secret_rolls: number; check_limit: number }
       | undefined;
     if (!row) return undefined;
     const enc = readEncounter(JSON.parse(row.encounter));
@@ -279,6 +295,7 @@ export class Rooms {
       JSON.parse(row.assignments) as Record<number, string>,
       !!row.secret_rolls,
       this.db,
+      row.check_limit !== 0,
     );
     const owner = this.db.prepare('SELECT username FROM users WHERE id = ?').get(row.owner_id) as { username: string } | undefined;
     room.known.set(row.owner_id, owner?.username ?? 'GM');

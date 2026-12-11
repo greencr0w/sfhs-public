@@ -211,3 +211,52 @@ describe('hidden information stays hidden', () => {
     expect(() => act(opts, s, { type: 'talentRestore', hackerId: 'h2' })).toThrow(/Cybermancer/);
   });
 });
+
+describe('one check per round', () => {
+  const limit = (extra: Partial<ActionContext> = {}) => hacker({ oneCheckPerRound: true, ...extra });
+
+  it('a hacker cannot spam checks; the next round frees them', () => {
+    const { enc, ids } = sampleNetwork();
+    let s = startSession(enc, eg);
+    s = act(enc, s, { type: 'hack', nodeId: ids.dir!, check: total(0) }, limit());
+    expect(() => act(enc, s, { type: 'hack', nodeId: ids.dir!, check: total(30) }, limit())).toThrow(/next round/);
+    expect(() => act(enc, s, { type: 'spotDecoy', nodeId: ids.entry!, check: total(30) }, limit())).toThrow(/next round/);
+    // Another hacker still has their check.
+    s = applyAction(enc, s, eg, { type: 'gmAddHacker', name: 'Two' }, { role: 'gm' });
+    expect(() => act(enc, s, { type: 'hack', nodeId: ids.dir!, check: total(30) }, limit({ actor: 'h2' }))).not.toThrow();
+    // The GM is never limited.
+    expect(() => applyAction(enc, s, eg, { type: 'hack', nodeId: ids.dir!, check: total(30) }, { role: 'gm', actor: 'h1' })).not.toThrow();
+    s = applyAction(enc, s, eg, { type: 'nextRound' }, { role: 'gm' });
+    expect(act(enc, s, { type: 'hack', nodeId: ids.dir!, check: total(30) }, limit()).nodes[ids.dir!]!.unlocked).toBe(true);
+  });
+
+  it('passwords, search and disconnect stay free; a refused action does not use the check', () => {
+    const { enc, ids } = vault();
+    let s = startSession(enc, eg);
+    expect(() => act(enc, s, { type: 'traceFight', check: total(30) }, limit())).toThrow(/No trace/);
+    s = act(enc, s, { type: 'password', nodeId: ids.door!, text: 'wrong' }, limit());
+    s = act(enc, s, { type: 'password', nodeId: ids.door!, text: 'opensesame' }, limit());
+    s = act(enc, s, { type: 'useControl', nodeId: ids.turret! }, limit());
+    s = applyAction(enc, s, eg, { type: 'gmFire', nodeId: ids.trace! }, { role: 'gm' });
+    s = act(enc, s, { type: 'traceFight', check: total(30) }, limit());
+    expect(() => act(enc, s, { type: 'traceFight', check: total(30) }, limit())).toThrow(/next round/);
+    expect(act(enc, s, { type: 'disconnect' }, limit()).trace).toBeNull();
+  });
+
+  it("in real-time mode a round's worth of seconds frees the hacker", () => {
+    const { enc, ids } = sampleNetwork();
+    const rt = { ...enc, settings: { ...enc.settings, timeMode: 'seconds', realtimeRoundSeconds: 6 } };
+    let s = startSession(rt, eg);
+    s = act(rt, s, { type: 'hack', nodeId: ids.dir!, check: total(0) }, limit({ now: 1000 }));
+    expect(() => act(rt, s, { type: 'hack', nodeId: ids.dir!, check: total(30) }, limit({ now: 4000 }))).toThrow(/Next check in 3 s/);
+    expect(() => act(rt, s, { type: 'hack', nodeId: ids.dir!, check: total(30) }, limit({ now: 7000 }))).not.toThrow();
+  });
+
+  it('players see that their check is used', () => {
+    const { enc, ids } = sampleNetwork();
+    const s = act(enc, startSession(enc, eg), { type: 'hack', nodeId: ids.dir!, check: total(0) }, limit());
+    const v = buildView(enc, s, eg, { gm: false, oneCheckPerRound: true });
+    expect(v.oneCheckPerRound).toBe(true);
+    expect(v.hackers[0]!.lastCheck?.round).toBe(v.round);
+  });
+});

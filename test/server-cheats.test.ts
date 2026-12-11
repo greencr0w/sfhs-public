@@ -183,3 +183,40 @@ describe('online cheats', () => {
     expect((await call(`/api/encounters/${enc.id}`, undefined, p, 'DELETE')).status).toBe(403);
   });
 });
+
+describe('one check per round online', () => {
+  it('is on by default, the GM can turn it off, and the setting survives a restart', async () => {
+    const { enc, ids } = sampleNetwork();
+    const db = openDb(mkdtempSync(join(tmpdir(), 'eghs-limit-')));
+    const { server, rooms } = createApp(db, { staticDir: tmpdir(), cookieSecure: false, trustProxy: false });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const saved = base;
+    base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const gm = (await call('/api/setup', { username: 'gm', password: 'correct horse' })).cookie!;
+      const t = (await call('/api/invites', {}, gm)).data.token as string;
+      const p = (await call('/api/register', { token: t, username: 'pat', password: 'password1' })).cookie!;
+      const code = (await call('/api/rooms', { encounter: enc }, gm)).data.code as string;
+      const g = await connect(gm, code);
+      expect(g.first.checkLimit).toBe(true);
+      const a = await connect(p, code);
+      g.send({ t: 'room', cmd: { type: 'assign', userId: a.first.you.userId, hackerId: 'h1' } });
+      await a.next((m) => m.t === 'state' && m.role === 'hacker');
+      a.send({ t: 'act', action: { type: 'hack', nodeId: ids.dir, check: { total: 0, mode: 'normal' } } });
+      await a.next((m) => m.t === 'state' && m.view.failures === 1);
+      a.send({ t: 'act', action: { type: 'hack', nodeId: ids.dir, check: { total: 0, mode: 'normal' } } });
+      expect((await a.next((m) => m.t === 'error')).message).toMatch(/next round/);
+      g.send({ t: 'room', cmd: { type: 'checkLimit', on: false } });
+      await a.next((m) => m.t === 'state' && m.checkLimit === false);
+      a.send({ t: 'act', action: { type: 'hack', nodeId: ids.dir, check: { total: 0, mode: 'normal' } } });
+      await a.next((m) => m.t === 'state' && m.view.failures === 2);
+      const row = db.prepare('SELECT check_limit FROM rooms WHERE code = ?').get(code) as { check_limit: number };
+      expect(row.check_limit).toBe(0);
+      for (const c of [g, a]) c.ws.close();
+    } finally {
+      base = saved;
+      rooms.stop();
+      server.close();
+    }
+  });
+});

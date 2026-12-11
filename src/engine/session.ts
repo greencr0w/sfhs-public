@@ -138,6 +138,18 @@ function timeMode(rs: Ruleset, enc: Encounter): TimeMode {
   return setting<string>(rs, enc, 'timeMode') === 'seconds' ? 'seconds' : 'rounds';
 }
 
+/**
+ * One check per round: has this hacker already made their check? In rounds mode
+ * the GM's "Next round" frees them; in real-time mode a round's worth of seconds does.
+ * Returns the milliseconds left to wait (rounds mode: Infinity), or 0 if they may act.
+ */
+export function checkWait(enc: Encounter, session: Session, rs: Ruleset, hackerId: string, now: number): number {
+  const last = session.hackers[hackerId]?.lastCheck;
+  if (!last) return 0;
+  if (timeMode(rs, enc) === 'rounds') return last.round === session.round ? Infinity : 0;
+  return Math.max(0, last.at + roundSeconds(rs, enc) * 1000 - now);
+}
+
 function roundSeconds(rs: Ruleset, enc: Encounter): number {
   return setting<number>(rs, enc, 'realtimeRoundSeconds');
 }

@@ -80,6 +80,8 @@ export interface View {
   threatsAtTable: boolean;
   /** Players' log lines hide totals and DCs; the server rolls for hackers. */
   secretRolls: boolean;
+  /** Each hacker gets one check per round. */
+  oneCheckPerRound: boolean;
   /** Dynamic Hacking is on: lead and support hackers, approaches. */
   dynamic: boolean;
   leadId?: string;
@@ -103,7 +105,7 @@ const DC_EVENTS = new Set(['hack-success', 'hack-failure', 'process-failure', 'r
  * status and GM-only log lines never appear in it. In online play (stage 3)
  * the server sends players only this object.
  */
-export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, opts: { gm?: boolean; secretRolls?: boolean } = {}): View {
+export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, opts: { gm?: boolean; secretRolls?: boolean; oneCheckPerRound?: boolean } = {}): View {
   const gm = !!opts.gm;
   const secret = !!opts.secretRolls;
   const showDcs = gm || enc.showDcsToPlayers || session.showAllDcs;
@@ -199,6 +201,7 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
     modifiers: ruleset.modifiers(enc),
     threatsAtTable: ruleset.settings.some((s) => s.key === 'threatsAtTable') && !!getSetting<boolean>(ruleset, enc, 'threatsAtTable'),
     secretRolls: secret,
+    oneCheckPerRound: !!opts.oneCheckPerRound,
     dynamic: dynamicHacking(ruleset, enc),
     leadId: leadId(session),
     assist: session.assist ?? 0,

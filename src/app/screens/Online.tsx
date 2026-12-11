@@ -411,6 +411,10 @@ function RoomPanel({ remote }: { remote: Remote }) {
         <input type="checkbox" checked={state.secretRolls} onChange={(e) => remote.command({ type: 'secretRolls', on: e.target.checked })} />
         Secret rolls (the server rolls for hackers; players don't see totals or DCs in the log)
       </label>
+      <label className="check">
+        <input type="checkbox" checked={state.checkLimit} onChange={(e) => remote.command({ type: 'checkLimit', on: e.target.checked })} />
+        One check per round (each hacker makes one check, then waits for Next round, or a round's worth of seconds in real-time mode)
+      </label>
       {newer && (
         <button className="btn" onClick={() => remote.command({ type: 'updateEncounter', encounter: local })}>
           Send my network edits to this room

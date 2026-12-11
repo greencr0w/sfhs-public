@@ -368,10 +368,16 @@ function Alerts({
 }) {
   const [copyIds, setCopyIds] = useState<string[]>([]);
   const copyable = view.nodes.filter((n) => n.type === 'data' && n.unlocked && !n.erased && n.content !== undefined && !view.copied.some((c) => c.id === n.id));
-  const any = view.lockout || view.trace || view.purge || hostile.length || hacker?.feedback || (hacker && hacker.status !== 'connected');
+  const turnUsed = !gm && view.oneCheckPerRound && view.timeMode === 'rounds' && hacker?.lastCheck?.round === view.round;
+  const any = view.lockout || view.trace || view.purge || hostile.length || hacker?.feedback || (hacker && hacker.status !== 'connected') || turnUsed;
   if (!any) return null;
   return (
     <div className="alerts">
+      {turnUsed && (
+        <div className="alert alert--warn" role="status">
+          <strong>CHECK USED</strong> {hacker!.name} has made their check this round. Wait for the GM to start the next round.
+        </div>
+      )}
       {hacker && hacker.status !== 'connected' && (
         <div className="alert alert--danger" role="alert">
           <strong>{hacker.status === 'crashed' ? 'DIVE CRASH' : 'LOCKED OUT'}</strong> {hacker.name} is disconnected from the network.

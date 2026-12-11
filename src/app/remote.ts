@@ -16,6 +16,7 @@ export interface RoomState {
   you: { userId: number; username: string; hackerId: string | null };
   ruleset: { id: string; version: number };
   secretRolls: boolean;
+  checkLimit: boolean;
   canUndo: boolean;
   members: Member[];
   view: View;
@@ -25,6 +26,7 @@ export interface RoomState {
 export type RoomCommand =
   | { type: 'assign'; userId: number; hackerId: string | 'new' | null }
   | { type: 'secretRolls'; on: boolean }
+  | { type: 'checkLimit'; on: boolean }
   | { type: 'undo' }
   | { type: 'updateEncounter'; encounter: Encounter };
 
