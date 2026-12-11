@@ -160,7 +160,8 @@ function threatState(rs: Ruleset, node: NetNode): ThreatState {
 function modifierDc(rs: Ruleset, enc: Encounter, check: CheckInput): number {
   if (!check.modifiers?.length) return 0;
   const mods = rs.modifiers(enc);
-  return check.modifiers.reduce((sum, id) => sum + (mods.find((m) => m.id === id)?.dc ?? 0), 0);
+  // Each modifier counts once, however many times it is listed.
+  return [...new Set(check.modifiers)].reduce((sum, id) => sum + (mods.find((m) => m.id === id)?.dc ?? 0), 0);
 }
 
 /** The DC for a check against a node, including situation modifiers. */
@@ -481,6 +482,8 @@ export function assistLead(enc: Encounter, session: Session, rs: Ruleset, check:
 /** Dynamic Hacking: countermeasures cost the hacker CP. 0 CP ejects them. */
 function countermeasureCp(enc: Encounter, s: Session, rs: Ruleset, trap: NetNode, h: HackerState | undefined, opts: Opts) {
   if (!h || h.status !== 'connected' || !dynamicHacking(rs, enc) || trap.type === 'fake-shell' || trap.type === 'threat') return;
+  // A silent alarm must stay silent: CP damage would tell the hacker it fired.
+  if (trap.type === 'alarm' && (trap.variant ?? 'silent') === 'silent') return;
   const dmg = rollDice(rs.threatStats(trap.tier).damageDice, 6, opts.rng).reduce((a, b) => a + b, 0);
   h.cp = Math.max(0, h.cp - dmg);
   pushLog(s, 'failure', 'cm-damage', `${trap.name} hits ${h.name}'s persona for ${dmg} CP (${h.cp}/${h.maxCp}).`, { nodeId: trap.id });
@@ -735,7 +738,7 @@ export function purgeCopy(
   const s = clone(session);
   s.purge!.copyUsed = true;
   const result = rs.resolveCheck(check, checkDc(enc, session, rs, trap, check));
-  const valid = nodeIds.filter((id) => {
+  const valid = [...new Set(nodeIds)].filter((id) => {
     const n = getNode(enc, id);
     const ns = nodeState(s, id);
     return n?.type === 'data' && ns.unlocked && !ns.decoy && !ns.erased && !s.copied.includes(id);

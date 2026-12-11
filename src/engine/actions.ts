@@ -1,6 +1,7 @@
 import { rollDice } from './dice';
 import type { Rng } from './dice';
 import type { Ruleset } from './ruleset';
+import { getNode } from './encounter';
 import * as S from './session';
 import { APPROACHES } from './types';
 import type { CheckInput, ConnectionType, Encounter, HackerState, Session, ThreatState } from './types';
@@ -105,14 +106,40 @@ function prepareCheck(rs: Ruleset, check: CheckInput, ctx: ActionContext): Check
 
 function sanitizeCheck(check: CheckInput): CheckInput {
   const approach = check.approach && APPROACHES.includes(check.approach) ? check.approach : undefined;
-  const { approach: _drop, ...rest } = check;
-  return approach ? { ...rest, approach } : rest;
+  const { approach: _drop, modifiers, ...rest } = check;
+  // Each situation modifier counts once: ticking "credentials" three times is not -15.
+  const mods = Array.isArray(modifiers) ? [...new Set(modifiers.filter((m): m is string => typeof m === 'string'))] : undefined;
+  return { ...rest, ...(mods ? { modifiers: mods } : {}), ...(approach ? { approach } : {}) };
+}
+
+/** Actions a hacker may still take while crashed or locked out. */
+const OFFLINE_OK = new Set<Action['type']>(['cleanse']);
+
+/** Actions aimed at one node. A hacker can only aim at nodes in their own view. */
+function targetNode(action: Action): unknown {
+  return 'nodeId' in action ? action.nodeId : undefined;
+}
+
+/**
+ * What the player's screen would allow. The table-mode GM may do anything, but
+ * an online hacker's client is not trusted, so the server checks these itself.
+ */
+function checkHackerReach(enc: Encounter, session: Session, action: Action, actor: string) {
+  const h = session.hackers[actor]!;
+  if (h.status !== 'connected' && !OFFLINE_OK.has(action.type)) throw new ActionError(`${h.name} is not connected`);
+  const id = targetNode(action);
+  if (id !== undefined) {
+    // The same answer for "hidden" and "does not exist", so probing ids tells a player nothing.
+    if (typeof id !== 'string' || !getNode(enc, id) || !S.nodeState(session, id).discovered) throw new ActionError('No such node');
+    if (action.type === 'useControl' && !S.pathOpen(enc, session, id)) throw new ActionError('You cannot reach that node yet');
+  }
 }
 
 /** Applies one action. Throws ActionError (or Error from the rules) when it can't happen. */
 export function applyAction(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx: ActionContext): Session {
   if (!allowed(ctx.role, action)) throw new ActionError(ctx.role === 'spectator' ? 'Spectators can only watch' : 'Only the GM can do that');
   if (ctx.role === 'hacker' && (!ctx.actor || !session.hackers[ctx.actor])) throw new ActionError('You are not a hacker in this session');
+  if (ctx.role === 'hacker') checkHackerReach(enc, session, action, ctx.actor!);
   const o = { rng: ctx.rng, now: ctx.now ?? Date.now() };
   const actor = ctx.actor;
   const c = (check: CheckInput) => sanitizeCheck(prepareCheck(rs, check ?? ({} as CheckInput), ctx));
@@ -141,7 +168,13 @@ export function applyAction(enc: Encounter, session: Session, rs: Ruleset, actio
     case 'disconnect':
       return S.disconnect(session, rs, actor);
     case 'purgeCopy':
-      return S.purgeCopy(enc, session, rs, Array.isArray(action.nodeIds) ? action.nodeIds.map(String) : [], c(action.check)).session;
+      return S.purgeCopy(
+        enc,
+        session,
+        rs,
+        (Array.isArray(action.nodeIds) ? action.nodeIds.map(String) : []).filter((id) => ctx.role !== 'hacker' || S.nodeState(session, id).discovered),
+        c(action.check),
+      ).session;
     case 'cleanse':
       return S.cleanseFeedback(session, rs, c(action.check)).session;
     case 'assist':
