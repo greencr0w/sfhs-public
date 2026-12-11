@@ -15,6 +15,7 @@ export type Action =
   // Hacker actions (the GM may also take them, for any hacker)
   | { type: 'hack'; nodeId: string; check: CheckInput }
   | { type: 'password'; nodeId: string; text: string }
+  | { type: 'solvePuzzle'; nodeId: string; answer: unknown }
   | { type: 'rootOpen'; nodeId: string }
   | { type: 'spotDecoy'; nodeId: string; check: CheckInput }
   | { type: 'useControl'; nodeId: string }
@@ -54,6 +55,7 @@ export type Action =
 export const HACKER_ACTIONS = new Set<Action['type']>([
   'hack',
   'password',
+  'solvePuzzle',
   'rootOpen',
   'spotDecoy',
   'useControl',
@@ -86,11 +88,12 @@ export interface ActionContext {
 
 /**
  * Actions that use up a hacker's turn under "one check per round": every check,
- * plus the repeatable extras (help, talent restore, engineer bypass). Passwords,
+ * every puzzle answer, plus the repeatable extras (help, talent restore, engineer bypass). Passwords,
  * root opens, controls, search and disconnect stay free.
  */
 export const TURN_ACTIONS = new Set<Action['type']>([
   'hack',
+  'solvePuzzle',
   'spotDecoy',
   'threat',
   'threatHelp',
@@ -182,6 +185,8 @@ function run(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx:
       return S.attemptHack(enc, session, rs, action.nodeId, c(action.check), o).session;
     case 'password':
       return S.enterPassword(enc, session, rs, action.nodeId, String(action.text ?? ''), actor);
+    case 'solvePuzzle':
+      return S.solvePuzzle(enc, session, rs, String(action.nodeId), action.answer, actor, o);
     case 'rootOpen':
       return S.rootOpen(enc, session, rs, action.nodeId);
     case 'spotDecoy':

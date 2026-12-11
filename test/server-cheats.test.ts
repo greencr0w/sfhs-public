@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { WS_BURST, createApp } from '../server/src/app';
+import { PASSWORD_GAP_MS } from '../server/src/rooms';
 import { openDb } from '../server/src/db';
 import { sampleNetwork } from './helpers';
 
@@ -138,6 +139,36 @@ describe('online cheats', () => {
     // The right password came too fast: the node is still locked.
     const dir = (a.latest().view.nodes as Msg[]).find((n) => n.id === ids.dir)!;
     expect(dir.unlocked).toBe(false);
+    for (const c of [g, a]) c.ws.close();
+  });
+
+  it('puzzle answers never reach players, and guessing them is throttled', async () => {
+    const puzzled = structuredClone(enc);
+    puzzled.nodes.find((n) => n.id === ids.dir)!.puzzle = { kind: 'passphrase', mode: 'or', clue: 'Who goes there?', answer: 'OPENSESAMEX' };
+    puzzled.nodes.find((n) => n.id === ids.fw)!.puzzle = { kind: 'portknock', mode: 'hints', clue: 'knock knock', sequence: [3, 1, 4] };
+    const code = (await call('/api/rooms', { encounter: puzzled }, gm)).data.code as string;
+    const g = await connect(gm, code);
+    const a = await connect(players[2]!, code);
+    g.send({ t: 'room', cmd: { type: 'checkLimit', on: false } });
+    g.send({ t: 'room', cmd: { type: 'assign', userId: a.first.you.userId, hackerId: 'h1' } });
+    const st = await a.next((m) => m.t === 'state' && m.role === 'hacker' && m.checkLimit === false);
+    const raw = JSON.stringify(st);
+    expect(raw).not.toContain('OPENSESAME');
+    expect(raw).not.toMatch(/"(sequence|answer|rules)":/);
+    expect(raw).not.toContain('"encounter":{');
+    expect((st.view.nodes as Msg[]).find((n) => n.id === ids.dir)!.puzzle.clue).toBe('Who goes there?');
+    // The GM does see the answer.
+    expect(JSON.stringify(g.latest())).toContain('OPENSESAMEX');
+    // A script firing answers: only the first gets through; the rest wait.
+    for (const guess of ['open', 'sesame', 'opensesamex']) a.send({ t: 'act', action: { type: 'solvePuzzle', nodeId: ids.dir, answer: guess } });
+    await settle();
+    expect(a.msgs.filter((m) => m.t === 'error' && /another answer/.test(m.message)).length).toBe(2);
+    expect((a.latest().view.nodes as Msg[]).find((n) => n.id === ids.dir)!.unlocked).toBe(false);
+    expect(a.latest().view.failures).toBe(1);
+    // After the gap the right answer opens it.
+    await new Promise((r) => setTimeout(r, PASSWORD_GAP_MS + 50));
+    a.send({ t: 'act', action: { type: 'solvePuzzle', nodeId: ids.dir, answer: 'Open Sesame X' } });
+    await a.next((m) => m.t === 'state' && m.view.nodes.find((n: Msg) => n.id === ids.dir)?.unlocked);
     for (const c of [g, a]) c.ws.close();
   });
 

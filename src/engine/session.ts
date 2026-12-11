@@ -2,6 +2,7 @@ import { childrenOf, entryNode, getNode } from './encounter';
 import { rollDice } from './dice';
 import type { Rng } from './dice';
 import { getSetting, phrase } from './ruleset';
+import { checkAnswer, maxHints } from './puzzle';
 import type { CheckResult, PhraseKey, Ruleset } from './ruleset';
 import { NODE_CATEGORY, isCountermeasure } from './types';
 import type {
@@ -286,7 +287,8 @@ export type AttemptBlock =
   | 'locked-out'
   | 'disconnected'
   | 'threat'
-  | 'destroyed';
+  | 'destroyed'
+  | 'puzzle';
 
 /** Why a node can't be hacked right now, or null if it can. */
 export function attemptBlock(enc: Encounter, session: Session, nodeId: string, actor?: string): AttemptBlock | null {
@@ -301,7 +303,24 @@ export function attemptBlock(enc: Encounter, session: Session, nodeId: string, a
   if (session.lockout) return 'locked-out';
   const h = hackerFor(session, actor);
   if (h && h.status !== 'connected') return 'disconnected';
+  if (puzzleWaiting(node, ns)) return 'puzzle';
   return null;
+}
+
+/**
+ * A puzzle still barring the node, so the check has nothing left to do: the
+ * check half is done ("and"), or every hint has been given ("hints").
+ */
+function puzzleWaiting(node: NetNode, ns: NodeState): boolean {
+  const p = node.puzzle;
+  if (!p || ns.puzzleSolved || p.mode === 'or') return false;
+  if (p.mode === 'and') return !!ns.checkPassed;
+  return (ns.hints ?? 0) >= maxHints(p);
+}
+
+/** True when a successful check on this node goes to the puzzle instead of opening it. */
+function puzzleGates(node: NetNode, ns: NodeState): boolean {
+  return !!node.puzzle && node.puzzle.mode !== 'or' && !ns.puzzleSolved;
 }
 
 export interface HackOutcome {
@@ -389,6 +408,7 @@ export function attemptHack(
   let thresholdReached = false;
 
   if (approach === 'process') return processNode(enc, s, node, result, actor, opts);
+  if (result.success && puzzleGates(node, nodeState(s, nodeId))) return puzzleProgress(s, node, result);
 
   if (result.success) {
     const shell =
@@ -445,6 +465,95 @@ export function attemptHack(
     }
   }
   return { session: s, result, discovered, thresholdReached };
+}
+
+const PUZZLE_NAMES: Record<string, string> = {
+  portknock: 'port knock',
+  rotors: 'cipher rotors',
+  passphrase: 'passphrase',
+  routing: 'packet routing',
+  firewall: 'firewall rules',
+  sweep: 'signal sweep',
+  packet: 'packet filter',
+  ids: 'intrusion detector',
+};
+
+/** A wrong answer that is loud: it sets off countermeasures that only fire on bad failures. */
+const LOUD_PUZZLES = new Set(['routing', 'ids']);
+
+/** A successful check on a node whose puzzle it doesn't simply open: the check half is done, or a hint. */
+function puzzleProgress(s: Session, node: NetNode, result: CheckResult): HackOutcome {
+  const p = node.puzzle!;
+  const ns = st(s, node);
+  const what = PUZZLE_NAMES[p.kind] ?? 'puzzle';
+  if (p.mode === 'and') {
+    ns.checkPassed = true;
+    pushLog(s, 'success', 'puzzle-check', `BREACH: ${node.name} accepts the intrusion, but its ${what} still blocks the way. ${result.total} vs DC ${result.dc}.`, { nodeId: node.id });
+    s.log.at(-1)!.publicText = `BREACH: ${node.name} accepts the intrusion, but its ${what} still blocks the way.`;
+  } else {
+    ns.hints = Math.min(maxHints(p), (ns.hints ?? 0) + 1);
+    const done = ns.hints >= maxHints(p);
+    pushLog(
+      s,
+      'success',
+      'puzzle-hint',
+      `ANALYSIS: ${node.name} leaks part of its ${what} (${ns.hints} of ${maxHints(p)}).${done ? ' Nothing more to learn by probing.' : ''} ${result.total} vs DC ${result.dc}.`,
+      { nodeId: node.id },
+    );
+    s.log.at(-1)!.publicText = `ANALYSIS: ${node.name} leaks part of its ${what}.`;
+  }
+  return { session: s, result, discovered: [], thresholdReached: false };
+}
+
+/** Answer a node's puzzle. Right: it may open the node. Wrong: a failure, and bad routing lashes back. */
+export function solvePuzzle(enc: Encounter, session: Session, rs: Ruleset, nodeId: string, answer: unknown, actor?: string, opts: Opts = {}): Session {
+  const node = getNode(enc, nodeId);
+  const p = node?.puzzle;
+  if (!node || !p) throw new Error('That node has no puzzle');
+  const ns0 = nodeState(session, nodeId);
+  if (ns0.puzzleSolved) throw new Error('Already solved');
+  const block = attemptBlock(enc, session, nodeId, actor);
+  if (block && block !== 'puzzle') throw new Error(`Cannot attempt ${node.name}: ${block}`);
+  const s = clone(session);
+  const ns = st(s, node);
+  const what = PUZZLE_NAMES[p.kind] ?? 'puzzle';
+  const who = hackerFor(s, actor);
+  if (checkAnswer(p, answer)) {
+    ns.puzzleSolved = true;
+    const opens = p.mode !== 'and' || !!ns.checkPassed;
+    pushLog(s, 'success', 'puzzle-solved', opens ? `ACCEPTED: the ${what} checks out. ${node.name} opens.` : `ACCEPTED: the ${what} checks out. Now break ${node.name} itself.`, { nodeId });
+    if (opens) logDiscovered(s, rs, onUnlock(enc, s, rs, node));
+    return s;
+  }
+  ns.puzzleTries = (ns.puzzleTries ?? 0) + 1;
+  recordFailure(s, who?.id);
+  pushLog(s, 'failure', 'puzzle-wrong', p.kind === 'ids' ? `IDS TRIPPED: a sensor on ${node.name} flags the intrusion.` : `REJECTED: wrong ${what} on ${node.name}.`, { nodeId });
+  if (p.kind === 'routing' && who && who.maxCp > 0) {
+    const dice = Math.max(1, rs.threatStats(node.tier).damageDice);
+    const dmg = rollDice(dice, 6, opts.rng).reduce((a, b) => a + b, 0);
+    who.cp = Math.max(0, who.cp - dmg);
+    pushLog(s, 'failure', 'puzzle-backlash', `ICE BACKLASH: the misrouted packet bounces into ${who.name}: ${dmg} CP (${who.cp}/${who.maxCp}).`, { nodeId });
+    if (who.cp === 0) {
+      say(s, rs, 'failure', 'cpZero', { hacker: who.name });
+      diveCrash(enc, s, rs, who, true, opts);
+    }
+  }
+  if (!s.root) {
+    for (const trap of trapsGuarding(enc, s, nodeId)) {
+      const trig = triggerOf(rs, trap);
+      // A bad route or a tripped IDS is a loud failure, like missing a check by 5.
+      if (trig === 'fail' || (trig === 'fail5' && LOUD_PUZZLES.has(p.kind))) fireTrap(enc, s, rs, trap, who?.id, opts);
+    }
+  }
+  if (s.failures === enc.failureThreshold) {
+    pushLog(s, 'warning', 'failure-threshold', rs.messages.failureThreshold(s.failures, enc.failureThreshold));
+    if (!s.root) {
+      for (const trap of enc.nodes.filter((t) => isCountermeasure(t.type) && isLive(s, t) && triggerOf(rs, t) === 'threshold')) {
+        fireTrap(enc, s, rs, trap, who?.id, opts);
+      }
+    }
+  }
+  return s;
 }
 
 /**
@@ -538,7 +647,7 @@ export function rootOpen(enc: Encounter, session: Session, rs: Ruleset, nodeId: 
   if (cat !== 'module' && cat !== 'countermeasure' && cat !== 'special') throw new Error('Root does not open network nodes');
   if (node.type === 'threat') throw new Error('Threats must be fought');
   const block = attemptBlock(enc, session, nodeId);
-  if (block && block !== 'locked-out') throw new Error(`Cannot open ${nodeId}: ${block}`);
+  if (block && block !== 'locked-out' && block !== 'puzzle') throw new Error(`Cannot open ${nodeId}: ${block}`);
   const s = clone(session);
   say(s, rs, 'success', 'rootOpen', { name: node.name }, { nodeId });
   logDiscovered(s, rs, onUnlock(enc, s, rs, node));
@@ -552,12 +661,12 @@ export function canRootOpen(enc: Encounter, session: Session, nodeId: string): b
   const cat = NODE_CATEGORY[node.type];
   if (cat === 'network') return false;
   const block = attemptBlock(enc, session, nodeId);
-  return block === null || block === 'locked-out';
+  return block === null || block === 'locked-out' || block === 'puzzle';
 }
 
 export function enterPassword(enc: Encounter, session: Session, rs: Ruleset, nodeId: string, text: string, actor?: string): Session {
   const block = attemptBlock(enc, session, nodeId, actor);
-  if (block) throw new Error(`Cannot enter a password on ${nodeId}: ${block}`);
+  if (block && block !== 'puzzle') throw new Error(`Cannot enter a password on ${nodeId}: ${block}`);
   const node = getNode(enc, nodeId)!;
   const s = clone(session);
   const ok = !!node.password && node.password.trim().toLowerCase() === text.trim().toLowerCase();

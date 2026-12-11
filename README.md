@@ -26,13 +26,14 @@
 - **Network editor.** Drag-and-link node map with grid snap. Entry, Directory, Firewall and Root nodes; Data files and Controls (doors, cameras, turrets, robots, ships); Security Daemons; skill and tool checks; Reveal, Diagnose and Search specials. Passwords, concealed and members-only nodes.
 - **Countermeasures.** Silent or loud Alarms, Feedback, Shockgrid, Lockout, Purge Protocol, Trace (in rounds or real seconds), Fake Shell decoys and hostile Threat programs with integrity and damage by tier. Choose what each one guards and when it fires.
 - **Run screen.** See everything, including decoys and real file text. Next round, open or lock, reveal or hide, fire or switch off countermeasures, grant root, restore wiped data, manage hackers' Int, proficiency and CP, undo and reset.
-- **Templates and tutorial.** Start from a ready-made network (Personal Datapad, Corporate Office, Starship Systems, Military Black Site, or a showcase that uses every node type). The tutorial coaches a first-time GM through their first hack.
+- **Puzzles (ICE minigames).** Put a port knock, cipher rotors, a passphrase, packet routing, firewall rules, a signal sweep, packet crafting or IDS thresholds on any node. The puzzle can be needed as well as the check, instead of it, or be the only way in with checks earning hints. Answers stay on the GM's side.
+- **Templates and tutorial.** Start from a ready-made network (Personal Datapad, Corporate Office, Starship Systems, Military Black Site, ICE Gauntlet, or a showcase that uses every node type). The tutorial coaches a first-time GM through their first hack.
 - **Saving.** Autosave, the last 10 versions, export and import with validation. Signed-in GMs' networks sync to the server, and they can share networks as templates.
 
 **For the players**
 - **Hacking.** Roll 1d20 or 2d20 with advantage or disadvantage, or type your own total. Situation modifiers (credentials, physical port, Master Hacker, rushing, poor relay and more) adjust the DC or the roll.
 - **Root access** from the Root node, or by beating a node's DC by its root threshold. With root, modules open without checks and countermeasures stop firing.
-- **A player view that holds no secrets.** It is built only from the filtered view: no passwords, hidden nodes, decoy status or GM-only log lines.
+- **A player view that holds no secrets.** It is built only from the filtered view: no passwords, puzzle answers, hidden nodes, decoy status or GM-only log lines.
 - **Phones and tablets.** Layouts for small screens; installable as an app, and table mode works offline.
 
 **Online play**

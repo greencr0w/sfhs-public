@@ -105,9 +105,35 @@ export interface NetNode {
   variant: string | null;
   /** Only found once the hacker has member rank (from a Security Daemon). */
   membersOnly: boolean;
+  /** A puzzle (ICE minigame) that bars this node as well as, or instead of, the hack check. */
+  puzzle?: Puzzle;
   position: Position;
   /** Exactly one parent. Only the entry node has none. */
   parentId: string | null;
+}
+
+export type PuzzleKind = 'portknock' | 'rotors' | 'passphrase' | 'routing' | 'firewall' | 'sweep' | 'packet' | 'ids';
+/**
+ * and: the hack check and the puzzle are both needed.
+ * or: either one opens the node.
+ * hints: only the puzzle opens it; each successful check reveals part of the answer.
+ */
+export type PuzzleMode = 'and' | 'or' | 'hints';
+
+export interface Puzzle {
+  kind: PuzzleKind;
+  mode: PuzzleMode;
+  /** What players are told: a riddle, an intercepted cipher, a sticky note. */
+  clue: string;
+  /**
+   * portknock: port indexes in order; rotors: each rotor's position 0-7; routing: relays 0-8 in hop order;
+   * sweep: channels 0-39 in order; packet: each flag field 0-3; ids: each sensor threshold 1-5.
+   */
+  sequence?: number[];
+  /** passphrase: the answer (case, spaces and punctuation are ignored). */
+  answer?: string;
+  /** firewall: the protocol each rule slot takes, in order. */
+  rules?: string[];
 }
 
 export interface RulesetRef {
@@ -177,6 +203,14 @@ export interface NodeState {
   decoy?: string;
   /** Threat deleted. */
   destroyed?: boolean;
+  /** Puzzle solved. */
+  puzzleSolved?: boolean;
+  /** The check half of a "check and puzzle" node has been made. */
+  checkPassed?: boolean;
+  /** Hints earned toward the puzzle. */
+  hints?: number;
+  /** Wrong answers given. */
+  puzzleTries?: number;
 }
 
 export type ConnectionType = 'basic' | 'shallow' | 'deep';

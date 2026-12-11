@@ -18,7 +18,7 @@ import type { DB } from './db';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const UNDO_DEPTH = 50;
-/** A wrong password costs nothing in the rules, so stop scripts from trying a dictionary. */
+/** A wrong password costs nothing in the rules, so stop scripts from trying a dictionary. Puzzle answers share the gap. */
 export const PASSWORD_GAP_MS = 2000;
 
 export function newCode(): string {
@@ -140,9 +140,9 @@ export class Room {
   /** A game action from one person. The rules check what their role allows. */
   act(user: User, action: Action, gmActor?: string, now = Date.now()) {
     const role = this.role(user.id);
-    if (role === 'hacker' && action.type === 'password') {
+    if (role === 'hacker' && (action.type === 'password' || action.type === 'solvePuzzle')) {
       const last = this.lastPassword.get(user.id) ?? -Infinity;
-      if (now - last < PASSWORD_GAP_MS) throw new ActionError('Wait a moment before trying another password');
+      if (now - last < PASSWORD_GAP_MS) throw new ActionError(`Wait a moment before trying another ${action.type === 'password' ? 'password' : 'answer'}`);
       this.lastPassword.set(user.id, now);
     }
     const next = applyAction(this.encounter, this.session, this.ruleset, action, {

@@ -11,6 +11,7 @@ import type { Controller } from '../controller';
 import { Icon, iconFor } from '../icons';
 import { TYPE_LABEL } from '../labels';
 import { play, playFor } from '../sound';
+import { PuzzlePanel } from '../components/PuzzlePanel';
 import { glitchFor, trigger } from '../fx';
 import type { Prefs } from '../storage';
 
@@ -20,6 +21,7 @@ const ABILITY: Record<string, string> = { Str: 'Strength', Dex: 'Dexterity', Con
 const BLOCK_TEXT: Record<string, string> = {
   'not-discovered': 'Players have not found this node yet.',
   'parent-locked': 'Something above this node is still locked.',
+  puzzle: 'Solve the puzzle to get in.',
   'locked-out': 'The terminal is locked out.',
   disconnected: 'This hacker is not connected.',
 };
@@ -125,7 +127,7 @@ export function Console({
       dc: n.type === 'entry' ? undefined : n.dc,
       open: n.unlocked,
       hiddenFromPlayers: gm ? !n.gm?.discovered : false,
-      hackable: n.hackable || n.rootOpenable,
+      hackable: n.hackable || n.rootOpenable || (!!n.puzzle?.workable && !n.puzzle.solved),
       flash: flash?.id === n.id ? flash.kind : undefined,
       icon: iconFor({ type: n.type, variant: n.variant, skill: n.skill }, skillIcon),
       tags,
@@ -266,10 +268,12 @@ export function Console({
                 canAct={canAct}
                 hacker={hacker}
                 modifiers={modifiers}
+                sound={prefs.sound}
                 act={{
                   hack: check((c) => ({ type: 'hack', nodeId: node.id, check: c })),
                   assist: check((c) => ({ type: 'assist', check: c })),
                   password: (text) => act({ type: 'password', nodeId: node.id, text }),
+                  solve: (answer) => act({ type: 'solvePuzzle', nodeId: node.id, answer }),
                   rootOpen: () => act({ type: 'rootOpen', nodeId: node.id }),
                   spot: check((c) => ({ type: 'spotDecoy', nodeId: node.id, check: c })),
                   use: () => act({ type: 'useControl', nodeId: node.id }),
@@ -501,6 +505,23 @@ function Alerts({
   );
 }
 
+function PasswordForm({ onTry }: { onTry(pw: string): void }) {
+  return (
+    <form
+      className="inline-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const pw = new FormData(e.currentTarget).get('pw') as string;
+        onTry(pw);
+        e.currentTarget.reset();
+      }}
+    >
+      <input name="pw" placeholder="Enter password" aria-label="Password" autoComplete="off" />
+      <button className="btn">Try</button>
+    </form>
+  );
+}
+
 const APPROACH_HELP: Record<Approach, string> = {
   hack: 'Hack: brute force. Opens the node; a big win can grant root.',
   deceive: 'Deceive: spoof credentials. Opens the node, and a failure only sets off countermeasures if it misses by 5 or more. No root by overkill.',
@@ -511,6 +532,7 @@ interface NodeActions {
   assist(c: CheckInput): void;
   hack(c: CheckInput): void;
   password(pw: string): void;
+  solve(answer: unknown): void;
   rootOpen(): void;
   spot(c: CheckInput): void;
   use(): void;
@@ -531,6 +553,7 @@ function NodePanel({
   canAct,
   hacker,
   modifiers,
+  sound,
   act,
 }: {
   node: ViewNode;
@@ -540,6 +563,7 @@ function NodePanel({
   canAct: boolean;
   hacker?: HackerState;
   modifiers: View['modifiers'];
+  sound: boolean;
   act: NodeActions;
 }) {
   const [threatAct, setThreatAct] = useState<ThreatAction>('attack');
@@ -589,6 +613,11 @@ function NodePanel({
         </button>
       )}
 
+      {node.puzzle && !node.puzzle.solved && !node.unlocked && !node.erased && (
+        <PuzzlePanel puzzle={node.puzzle} answer={node.gm?.puzzle} canAct={canAct && node.puzzle.workable && !support} sound={sound} onSolve={act.solve} />
+      )}
+      {node.puzzle?.solved && !node.unlocked && <p className="hint">Puzzle cracked. Now hack the node itself.</p>}
+
       {canAct && node.hackable && support && (
         <div className="stack">
           <p className="hint">
@@ -620,7 +649,9 @@ function NodePanel({
             key={approach}
             ruleset={ruleset}
             title={
-              node.type === 'skill'
+              node.puzzle?.mode === 'hints' && !node.puzzle.solved
+                ? `Probe ${node.name} for hints`
+                : node.type === 'skill'
                 ? `Check: ${node.name}`
                 : view.dynamic && approach !== 'hack'
                   ? `${approach === 'deceive' ? 'Deceive' : 'Scan'} ${node.name}`
@@ -634,22 +665,12 @@ function NodePanel({
             modifiers={node.type === 'skill' ? undefined : modifiers}
             feedback={hacker?.feedback}
           />
-          <form
-            className="inline-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const pw = new FormData(e.currentTarget).get('pw') as string;
-              act.password(pw);
-              e.currentTarget.reset();
-            }}
-          >
-            <input name="pw" placeholder="Enter password" aria-label="Password" autoComplete="off" />
-            <button className="btn">Try</button>
-          </form>
+          <PasswordForm onTry={act.password} />
         </>
       )}
+      {canAct && !node.hackable && !support && node.puzzle?.workable && !node.puzzle.solved && <PasswordForm onTry={act.password} />}
 
-      {!node.unlocked && !node.hackable && !node.rootOpenable && !node.erased && !node.destroyed && node.type !== 'threat' && (
+      {!node.unlocked && !node.hackable && !node.rootOpenable && !node.erased && !node.destroyed && node.type !== 'threat' && !node.puzzle?.workable && (
         <p className="hint">
           {view.lockout
             ? BLOCK_TEXT['locked-out']

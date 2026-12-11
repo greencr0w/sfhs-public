@@ -247,7 +247,9 @@ export function playFor(events: string[], opts: { keys?: boolean } = {}) {
 
 /** Which sound a log event makes, if any. */
 export function cueFor(event: string): Cue | null {
-  if (event === 'passwordBad') return 'denied';
+  if (event === 'passwordBad' || event === 'puzzle-wrong') return 'denied';
+  if (event === 'puzzle-backlash') return 'zap';
+  if (event === 'puzzle-solved' || event === 'puzzle-check' || event === 'puzzle-hint') return 'success';
   if (event === 'threatDeleted') return 'zap';
   if (event === 'hack-success' || event === 'passwordOk' || event === 'rootOpen' || event === 'decoySpotted') return 'success';
   if (event === 'hack-failure' || event === 'failure-threshold') return 'failure';
