@@ -53,9 +53,11 @@ export function TerminalLog({ entries, reduceMotion, showGmOnly = false }: { ent
             </span>
             <span className="terminal__prompt" aria-hidden="true">
               {PROMPT[e.kind] ?? '[>]'}
-            </span>{' '}
-            {e.id === typingId ? e.text.slice(0, chars) : e.text}
-            {e.id === typingId && <span className="cursor">█</span>}
+            </span>
+            <span className="terminal__text">
+              {e.id === typingId ? e.text.slice(0, chars) : e.text}
+              {e.id === typingId && <span className="cursor">█</span>}
+            </span>
           </div>
         ))}
         <div ref={end} />
