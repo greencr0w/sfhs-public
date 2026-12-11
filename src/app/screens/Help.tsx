@@ -83,6 +83,17 @@ export function Help() {
             and each successful check reveals a hint. A wrong answer counts as a failure, a bad packet route costs CP, and a tripped IDS sets off countermeasures that only fire on bad failures. Players never receive the answer;
             you see it on the run screen. A password or root access still gets past a puzzle.
           </li>
+          <li>
+            <strong>Objectives and payload.</strong> In Network settings, add what the hackers came to do: gain root, break into a node, operate a
+            control, or something you tick by hand. Players see a checklist; when it's done everyone sees OBJECTIVE COMPLETE and the payload text you
+            wrote. You can ask for all objectives or any one, hide some until they're done, and make the hackers jack out to finish. With no
+            objectives, root access is the goal.
+          </li>
+          <li>
+            <strong>Heat and the sysadmin sweep.</strong> Set a heat limit and every failed check adds heat (2 for a bad miss). Set a sweep and a
+            countdown runs from the start of the run. Either one puts the network on alert: every armed alarm and trace goes off. Anyone in the party
+            can distract the sysadmin (Deception or Persuasion) to buy 2 rounds.
+          </li>
           <li>Your work saves by itself. Use Export now and then to keep a backup file.</li>
         </ul>
 

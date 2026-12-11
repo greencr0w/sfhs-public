@@ -1,5 +1,5 @@
 import { addNode, createEncounter } from '../engine';
-import type { Encounter, NetNode, Ruleset } from '../engine';
+import type { Encounter, NetNode, Objective, Ruleset } from '../engine';
 
 /**
  * Built-in starter networks. Each is a list of nodes by key; positions are laid
@@ -19,6 +19,12 @@ export interface Template {
   specs: Spec[];
   settings?: Encounter['settings'];
   failureThreshold?: number;
+  /** Objectives by spec key: [kind, node key, label]. */
+  objectives?: [kind: Objective['kind'], key?: string, label?: string][];
+  payload?: string;
+  requireJackOut?: boolean;
+  heatLimit?: number;
+  sweepRounds?: number;
 }
 
 const X_GAP = 180;
@@ -73,6 +79,17 @@ export function buildTemplate(rs: Ruleset, t: Template): Encounter {
     ...(t.tutorial ? { tutorial: true } : {}),
     settings: { ...(t.settings ?? {}) },
     failureThreshold: t.failureThreshold ?? enc.failureThreshold,
+    ...(t.objectives
+      ? {
+          objectives: t.objectives
+            .filter(([, key]) => !key || ids[key])
+            .map(([kind, key, label], i) => ({ id: `o${i + 1}`, kind, ...(key ? { nodeId: ids[key] } : {}), ...(label ? { label } : {}) })),
+        }
+      : {}),
+    ...(t.payload ? { payload: t.payload } : {}),
+    ...(t.requireJackOut ? { requireJackOut: true } : {}),
+    ...(t.heatLimit ? { heatLimit: t.heatLimit } : {}),
+    ...(t.sweepRounds ? { sweepRounds: t.sweepRounds } : {}),
   };
 }
 
@@ -93,6 +110,11 @@ export const TEMPLATES: Template[] = [
       ['fw', 'firewall', 'entry', { name: 'Training Firewall', tier: 0 }],
       ['door', 'control', 'fw', { name: 'Training Room Door', tier: 1, variant: 'door', content: 'The training room door slides open. Training complete!' }],
     ],
+    objectives: [
+      ['open', 'vault', 'Get into the Vault'],
+      ['control', 'door', 'Open the training room door'],
+    ],
+    payload: 'Training complete. You hacked nodes, used a password and operated a control. Your real runs work the same way.',
   },
   {
     id: 'datapad',
@@ -126,6 +148,13 @@ export const TEMPLATES: Template[] = [
       ['ledger', 'data', 'finance', { name: 'Real Ledger', tier: 4, content: 'Two sets of books. The second one shows the missing 2 million credits.' }],
       ['wipe', 'wipe', 'finance', { name: 'Purge Protocol', tier: 3, trigger: 'threshold', guardKeys: ['ledger'] }],
     ],
+    objectives: [
+      ['control', 'cams', 'Loop the security cameras'],
+      ['open', 'ledger', 'Find the real ledger'],
+    ],
+    payload: 'The real ledger is yours: proof that Halvorsen Logistics hid 2 million credits from the audit. The client pays on delivery.',
+    heatLimit: 6,
+    sweepRounds: 8,
   },
   {
     id: 'starship',

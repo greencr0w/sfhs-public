@@ -57,7 +57,18 @@ function bigNetwork(settings: Encounter['settings']) {
   // A Fake Shell guarding the payroll file, with no text of its own.
   add('pay', 'data', 'fw');
   add('shell', 'fake-shell', 'fw', { guards: [], content: '' });
-  enc = { ...enc, failureThreshold: 6, settings: { ...enc.settings, ...settings } };
+  enc = {
+    ...enc,
+    failureThreshold: 6,
+    settings: { ...enc.settings, ...settings },
+    objectives: [
+      { id: 'o1', kind: 'open', nodeId: ids.d2!, hidden: true },
+      { id: 'o2', kind: 'control', nodeId: ids.ctl!, label: 'Operate the control' },
+    ],
+    payload: 'PAYLOADSECRETX',
+    heatLimit: 9,
+    sweepRounds: 3,
+  };
   enc.nodes = enc.nodes.map((x) => (x.id === ids.shell ? { ...x, guards: [ids.pay!] } : x));
   return { enc, ids };
 }
@@ -108,8 +119,9 @@ function randomAction(r: () => number, enc: Encounter, s: Session): Action {
     () => ({ type: 'assist', check: check() }),
     () => ({ type: 'talentRestore', hackerId: pick(r, ['h1', 'h2']) }),
     () => ({ type: 'engineerBypass' }),
+    () => ({ type: 'distract', check: check(), by: pick(r, ['Vex', '', 'x'.repeat(300), 7 as unknown as string]) }),
     // Forbidden to hackers: must always be refused.
-    () => pick(r, [{ type: 'gmSetRoot', root: true }, { type: 'gmUnlock', nodeId: node(), unlocked: true }, { type: 'reset' }, { type: 'nextRound' }] as Action[]),
+    () => pick(r, [{ type: 'gmSetRoot', root: true }, { type: 'gmUnlock', nodeId: node(), unlocked: true }, { type: 'reset' }, { type: 'nextRound' }, { type: 'gmComplete', complete: true }, { type: 'gmObjective', id: 'o1', done: true }, { type: 'gmHeat', heat: 0 }, { type: 'gmAlert', on: false }] as Action[]),
     () => ({ type: 'nope' }) as unknown as Action,
   ];
   return pick(r, kinds)();
@@ -141,6 +153,9 @@ function problems(enc: Encounter, s: Session, secretRolls: boolean): string | nu
     if (p.hints > p.maxHints || p.maxHints >= p.length) return `${vn.name} could give the whole answer away by hints`;
   }
   if (json.includes('"gm":{')) return 'GM-only node info reached the player';
+  if (!s.complete && json.includes('PAYLOADSECRET')) return 'the payload reached the player before the run was complete';
+  if (s.complete && !s.objectivesDone?.length && !s.reopened) return 'the run completed with no objective done';
+  if ((s.heat ?? 0) < 0 || !Number.isInteger(s.heat ?? 0)) return 'bad heat';
   if (view.log.some((l) => l.gmOnly)) return 'a GM-only log line reached the player';
   if (!view.showDcs && /\bDC \d+\b/.test(view.log.filter((l) => /^(hack|process)-/.test(l.event)).map((l) => l.text).join('\n')))
     return 'a check line gave away a hidden DC';
@@ -238,6 +253,11 @@ describe('stress: random and malformed hacker actions', () => {
       { type: 'nextRound' },
       { type: 'reset' },
       { type: 'gmNote', text: 'I win', gmOnly: false },
+      { type: 'gmComplete', complete: true },
+      { type: 'gmObjective', id: 'o1', done: true },
+      { type: 'gmHeat', heat: 99 },
+      { type: 'gmAlert', on: true },
+      { type: 'pause', which: 'sweep', paused: true },
     ];
     for (const a of gmOnly) expect(() => applyAction(enc, s, eg, a, { role: 'hacker', actor: 'h1' }), a.type).toThrow(/Only the GM/);
   });

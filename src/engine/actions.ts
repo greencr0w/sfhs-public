@@ -30,6 +30,7 @@ export type Action =
   | { type: 'assist'; check: CheckInput }
   | { type: 'talentRestore'; hackerId?: string }
   | { type: 'engineerBypass' }
+  | { type: 'distract'; check: CheckInput; by?: string }
   // GM only
   | { type: 'nextRound' }
   | { type: 'gmUnlock'; nodeId: string; unlocked: boolean }
@@ -38,7 +39,7 @@ export type Action =
   | { type: 'gmArm'; nodeId: string; armed: boolean }
   | { type: 'gmThreat'; nodeId: string; patch: Partial<ThreatState> }
   | { type: 'gmClearLockout' }
-  | { type: 'pause'; which: 'trace' | 'purge'; paused: boolean }
+  | { type: 'pause'; which: 'trace' | 'purge' | 'sweep'; paused: boolean }
   | { type: 'gmStopTrace' }
   | { type: 'gmExecutePurge' }
   | { type: 'gmCancelPurge' }
@@ -50,6 +51,10 @@ export type Action =
   | { type: 'gmRemoveHacker'; hackerId: string }
   | { type: 'gmReconnect'; hackerId: string }
   | { type: 'gmNote'; text: string; gmOnly?: boolean }
+  | { type: 'gmObjective'; id: string; done: boolean }
+  | { type: 'gmComplete'; complete: boolean }
+  | { type: 'gmHeat'; heat: number }
+  | { type: 'gmAlert'; on: boolean }
   | { type: 'reset' };
 
 export const HACKER_ACTIONS = new Set<Action['type']>([
@@ -70,7 +75,11 @@ export const HACKER_ACTIONS = new Set<Action['type']>([
   'assist',
   'talentRestore',
   'engineerBypass',
+  'distract',
 ]);
+
+/** Spectators (party members who aren't hacking) may still talk the sysadmin into looking elsewhere. */
+export const SPECTATOR_ACTIONS = new Set<Action['type']>(['distract']);
 
 export type Role = 'gm' | 'hacker' | 'spectator';
 
@@ -104,6 +113,7 @@ export const TURN_ACTIONS = new Set<Action['type']>([
   'assist',
   'talentRestore',
   'engineerBypass',
+  'distract',
 ]);
 
 export class ActionError extends Error {}
@@ -112,7 +122,7 @@ export class ActionError extends Error {}
 export function allowed(role: Role, action: Action): boolean {
   if (role === 'gm') return true;
   if (role === 'hacker') return HACKER_ACTIONS.has(action.type);
-  return false;
+  return SPECTATOR_ACTIONS.has(action.type);
 }
 
 function prepareCheck(rs: Ruleset, check: CheckInput, ctx: ActionContext): CheckInput {
@@ -161,7 +171,7 @@ function checkHackerReach(enc: Encounter, session: Session, action: Action, acto
 
 /** Applies one action. Throws ActionError (or Error from the rules) when it can't happen. */
 export function applyAction(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx: ActionContext): Session {
-  if (!allowed(ctx.role, action)) throw new ActionError(ctx.role === 'spectator' ? 'Spectators can only watch' : 'Only the GM can do that');
+  if (!allowed(ctx.role, action)) throw new ActionError(ctx.role === 'spectator' ? 'Spectators can only watch (and distract the sysadmin)' : 'Only the GM can do that');
   if (ctx.role === 'hacker' && (!ctx.actor || !session.hackers[ctx.actor])) throw new ActionError('You are not a hacker in this session');
   if (ctx.role === 'hacker') checkHackerReach(enc, session, action, ctx.actor!);
   const limited = ctx.role === 'hacker' && !!ctx.oneCheckPerRound && TURN_ACTIONS.has(action.type);
@@ -171,6 +181,8 @@ export function applyAction(enc: Encounter, session: Session, rs: Ruleset, actio
     if (wait > 0) throw new ActionError(`You have made your check this round. Next check in ${Math.ceil(wait / 1000)} s.`);
   }
   let next = run(enc, session, rs, action, ctx);
+  // Objectives tick after every action (the GM's "reopen" excepted, or it would complete again at once).
+  if (action.type !== 'gmComplete' && action.type !== 'reset') next = S.updateObjectives(enc, next, rs, { now: ctx.now });
   if (limited && next === session) next = structuredClone(session);
   if (limited && next.hackers[ctx.actor!]) next.hackers[ctx.actor!]!.lastCheck = { round: session.round, at: ctx.now ?? Date.now() };
   return next;
@@ -237,7 +249,7 @@ function run(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx:
     case 'gmClearLockout':
       return S.gmClearLockout(session, rs);
     case 'pause':
-      return S.setPaused(session, action.which === 'purge' ? 'purge' : 'trace', !!action.paused, o.now);
+      return S.setPaused(session, action.which === 'purge' || action.which === 'sweep' ? action.which : 'trace', !!action.paused, o.now);
     case 'gmStopTrace':
       return S.gmStopTrace(session, rs);
     case 'gmExecutePurge':
@@ -261,6 +273,18 @@ function run(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx:
       return S.gmReconnect(session, rs, action.hackerId);
     case 'gmNote':
       return S.gmNote(session, String(action.text ?? '').slice(0, 500), action.gmOnly);
+    case 'distract': {
+      const who = ctx.role === 'hacker' ? session.hackers[actor ?? '']?.name : typeof action.by === 'string' ? action.by : undefined;
+      return S.distractAdmin(enc, session, rs, c(action.check), who ?? 'Someone', o).session;
+    }
+    case 'gmObjective':
+      return S.gmSetObjective(enc, session, rs, String(action.id), !!action.done, o);
+    case 'gmComplete':
+      return S.gmSetComplete(enc, session, rs, !!action.complete, o);
+    case 'gmHeat':
+      return S.gmSetHeat(enc, session, rs, Number(action.heat), o);
+    case 'gmAlert':
+      return S.gmAlert(enc, session, rs, !!action.on, o);
     case 'reset':
       return S.startSession(enc, rs);
     default:
