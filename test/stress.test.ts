@@ -216,7 +216,8 @@ describe('stress: random and malformed hacker actions', () => {
       expect(accepted).toBeGreaterThan(1000);
       expect(opened).toBeGreaterThan(200);
       expect(fired).toBeGreaterThan(40);
-    });
+      // 10,000 steps each: about 2 s on a laptop, more in a Docker build on a shared CI runner.
+    }, 30_000);
   }
 
   it('hackers can never use GM actions, however the message is dressed up', () => {
