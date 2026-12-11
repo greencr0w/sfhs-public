@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-FROM node:22-alpine AS build
+# The build stage runs on the build machine's own platform: its output is plain
+# JavaScript, so multi-platform images (amd64 + arm64) don't need emulation.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -7,6 +9,10 @@ COPY . .
 RUN npm test && npm run build
 
 FROM node:22-alpine
+LABEL org.opencontainers.image.title="Genesis Terminal" \
+      org.opencontainers.image.description="Unofficial hacking simulator for Esper Genesis and Starfinder 1e" \
+      org.opencontainers.image.source="https://github.com/greencr0w/sfhs-public" \
+      org.opencontainers.image.licenses="CC-BY-SA-4.0"
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data
 WORKDIR /app
 # The server is bundled into one file, so the image needs no node_modules.

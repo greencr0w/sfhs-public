@@ -1,16 +1,19 @@
-# Runs the app behind SWAG on its own subdomain, with no ports published.
-# See deploy/README.md for setup steps.
+# Genesis Terminal behind SWAG on its own subdomain, with no ports published.
+# Uses the prebuilt image from the GitHub Container Registry:
+#
+#   docker compose pull && docker compose up -d
+#
+# Put SWAG_NETWORK=<name> in a .env file next to this one (see .env.example).
+# To build from source instead, see "Building from source" in deploy/README.md.
 services:
   eghs:
-    build: .
-    image: eghs:latest
+    image: ghcr.io/greencr0w/genesis-terminal:${GENESIS_TAG:-latest}
     container_name: eghs
     restart: unless-stopped
     volumes:
       - eghs-data:/data
     networks:
       - swag
-    # For a quick local test without SWAG, see "Local test without SWAG" in deploy/README.md.
 
 volumes:
   eghs-data:
@@ -18,6 +21,5 @@ volumes:
 networks:
   swag:
     # The Docker network your SWAG container is on (docker network ls).
-    # Put SWAG_NETWORK=<name> in a .env file next to this one; see deploy/README.md.
     external: true
     name: ${SWAG_NETWORK:-swag_default}
