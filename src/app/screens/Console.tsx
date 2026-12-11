@@ -10,7 +10,8 @@ import { TerminalLog } from '../components/TerminalLog';
 import type { Controller } from '../controller';
 import { Icon, iconFor } from '../icons';
 import { TYPE_LABEL } from '../labels';
-import { playFor } from '../sound';
+import { play, playFor } from '../sound';
+import { glitchFor, trigger } from '../fx';
 import type { Prefs } from '../storage';
 
 const ABILITY: Record<string, string> = { Str: 'Strength', Dex: 'Dexterity', Con: 'Constitution', Int: 'Intelligence', Wis: 'Wisdom', Cha: 'Charisma' };
@@ -71,13 +72,23 @@ export function Console({
   useEffect(() => {
     const fresh = view.log.filter((l) => l.id > lastLogId.current);
     lastLogId.current = view.log.at(-1)?.id ?? lastLogId.current;
-    if (prefs.sound && fresh.length) playFor(fresh.map((l) => l.event));
+    const events = fresh.map((l) => l.event);
+    if (prefs.sound && fresh.length) playFor(events, { keys: prefs.uiSounds });
+    const g = glitchFor(events);
+    if (g) trigger(g.kind, g.strength);
     const hit = [...fresh].reverse().find((l) => (l.event === 'hack-success' || l.event === 'hack-failure') && l.nodeId);
     if (!hit) return;
     setFlash({ id: hit.nodeId!, kind: hit.event === 'hack-success' ? 'success' : 'failure' });
     const t = setTimeout(() => setFlash(null), 900);
     return () => clearTimeout(t);
   }, [view.log]);
+
+  // Power-on sound and a crackle when a fresh run opens.
+  useEffect(() => {
+    if (view.log.length !== 1 || view.log[0]?.event !== 'session-start') return;
+    if (prefs.sound) play('boot');
+    trigger('static', 1);
+  }, []);
 
   // Redraw real-time clocks.
   const running = [view.trace, view.purge].some((c) => c && c.unit === 'seconds' && !c.paused);

@@ -1,6 +1,7 @@
 import { importFile, readEncounter, reconcileSession } from '../engine';
 import type { Encounter, Session } from '../engine';
 import { findRuleset } from '../rulesets';
+import type { GlitchLevel } from './fx';
 
 /**
  * Local save in the browser. Every change is written at once; the last 10
@@ -132,13 +133,20 @@ export function lastExport(): string | null {
 
 export interface Prefs {
   reduceMotion: boolean;
+  /** The CRT look (scanlines, glow, grain, flicker). Key kept from earlier saves. */
   scanlines: boolean;
   sound: boolean;
+  /** Master volume, 0 to 1. */
+  volume: number;
+  /** Intermittent static and signal glitches. */
+  glitches: GlitchLevel;
+  /** Soft clicks on buttons and keystrokes as log lines print. */
+  uiSounds: boolean;
 }
 
 export function loadPrefs(): Prefs {
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  return { reduceMotion: reduce, scanlines: true, sound: true, ...(read<Partial<Prefs>>(K.prefs) ?? {}) };
+  return { reduceMotion: reduce, scanlines: true, sound: true, volume: 0.5, glitches: 'subtle', uiSounds: true, ...(read<Partial<Prefs>>(K.prefs) ?? {}) };
 }
 
 export function savePrefs(p: Prefs) {

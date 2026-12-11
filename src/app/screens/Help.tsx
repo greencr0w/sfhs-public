@@ -103,7 +103,13 @@ export function Help() {
             shows in place when the file is opened.
           </li>
           <li>
-            <strong>Sound.</strong> Beeps, alarms and trace ticks. Switch it off with Sound in the top bar.
+            <strong>Sound.</strong> Beeps, alarms, trace pings, static and soft keystrokes, all made in the browser. Switch it off with Sound in the
+            top bar; set the volume, or turn off button clicks and typing sounds, under Effects.
+          </li>
+          <li>
+            <strong>Static and glitches.</strong> Now and then the screen crackles with static or the signal glitches, and bigger hits (alarms, a
+            threat striking, a crash) shake it harder. Under Effects choose Subtle, Intense or Off. Reduce motion turns them off, along with the CRT
+            look. The glitches are short and dim, with no bright flashes.
           </li>
           <li>
             <strong>Install it.</strong> In Chrome or Edge use "Install app" in the address bar; on an iPhone or iPad use Share, then "Add to Home Screen".
