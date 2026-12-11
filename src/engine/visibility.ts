@@ -1,11 +1,11 @@
 import { getNode } from './encounter';
-import { attemptBlock, canRootOpen, canSearch, classOptions, daemonActive, dynamicHacking, guardedIds, leadId, nodeState } from './session';
+import { attemptBlock, canRootOpen, canSearch, classOptions, daemonActive, dynamicHacking, goalMet, guardedIds, heatLimit, leadId, nodeState, objectiveLabel, objectivesOf, sweepDc } from './session';
 import { puzzleView } from './puzzle';
 import type { PuzzleView } from './puzzle';
 import { getSetting } from './ruleset';
 import type { Ruleset, SituationModifier } from './ruleset';
 import { isCountermeasure } from './types';
-import type { ConnectionType, Countdown, Encounter, HackerState, LogEntry, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
+import type { ConnectionType, Countdown, Reward, Encounter, HackerState, LogEntry, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
 
 /** GM-only facts about a node. Never present in a player's view. */
 export interface GmNodeInfo {
@@ -94,6 +94,33 @@ export interface View {
   /** DC reduction waiting for the lead's next check. */
   assist: number;
   classOptions: boolean;
+  /** The run's goals. Hidden ones read "???" for players until done. */
+  objectives: ViewObjective[];
+  objectiveMode: 'all' | 'any';
+  /** Goal reached but the hackers still have to jack out. */
+  awaitingJackOut: boolean;
+  complete: { at: string; round: number } | null;
+  /** Players get it once the run is complete; the GM always. */
+  payload?: string;
+  /** Heat meter, when the network has a heat limit. */
+  heat: { value: number; limit: number } | null;
+  alert: { at: string; cause: 'heat' | 'sweep' | 'gm' } | null;
+  /** The sysadmin sweep countdown, with the DC to distract them. */
+  sweep: { unit: 'rounds' | 'seconds'; remaining: number; endsAt: number | null; paused: boolean; dc: number; distractions: number } | null;
+}
+
+export interface ViewObjective {
+  id: string;
+  label: string;
+  done: boolean;
+  /** GM only: hidden from players until done. */
+  hidden?: boolean;
+  /** GM only: the GM ticks this one by hand. */
+  manual?: boolean;
+  /** The node it is about (GM only while the goal is hidden). */
+  nodeId?: string;
+  /** Loot, lore and so on: players get them once the goal is done; the GM always. */
+  rewards?: Reward[];
 }
 
 /** Kept for stage 1 callers. */
@@ -217,6 +244,36 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
     leadId: leadId(session),
     assist: session.assist ?? 0,
     classOptions: classOptions(ruleset, enc),
+    ...objectivesView(enc, session, gm),
+    heat: heatLimit(enc) ? { value: session.heat ?? 0, limit: heatLimit(enc) } : null,
+    alert: session.alert ?? null,
+    sweep: session.sweep ? { ...session.sweep, dc: sweepDc(enc, session) } : null,
+  };
+}
+
+function objectivesView(enc: Encounter, session: Session, gm: boolean) {
+  const done = new Set(session.objectivesDone ?? []);
+  const objectives: ViewObjective[] = objectivesOf(enc).map((o) => {
+    const ok = done.has(o.id);
+    const v: ViewObjective = { id: o.id, label: !gm && o.hidden && !ok ? '???' : objectiveLabel(enc, o), done: ok };
+    if (o.nodeId && (gm || !o.hidden || ok)) v.nodeId = o.nodeId;
+    // Blank entries (just added in the editor) are left out.
+    const rewards = (o.rewards ?? []).filter((r) => r.text.trim() || r.title?.trim());
+    if (rewards.length && (gm || ok)) v.rewards = rewards.map((r) => ({ ...r }));
+    if (gm) {
+      if (o.hidden) v.hidden = true;
+      if (o.kind === 'gm') v.manual = true;
+    }
+    return v;
+  });
+  const complete = session.complete ?? null;
+  const payload = enc.payload?.trim();
+  return {
+    objectives,
+    objectiveMode: enc.objectiveMode === 'any' ? ('any' as const) : ('all' as const),
+    awaitingJackOut: !complete && !!enc.requireJackOut && goalMet(enc, session),
+    complete,
+    ...(payload && (gm || complete) ? { payload } : {}),
   };
 }
 

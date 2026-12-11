@@ -18,6 +18,8 @@ import type {
   Session,
   ThreatState,
   TimeMode,
+  Objective,
+  SweepState,
   TrapTrigger,
 } from './types';
 
@@ -272,6 +274,11 @@ export function startSession(enc: Encounter, ruleset: Ruleset, now = new Date())
     };
     if (n.type === 'threat') session.threats[n.id] = threatState(ruleset, n);
   }
+  const sweep = Math.max(0, Math.floor(enc.sweepRounds ?? 0));
+  if (sweep > 0) {
+    const c = startCountdown(ruleset, enc, '', sweep, sweep * roundSeconds(ruleset, enc), now.getTime());
+    session.sweep = { unit: c.unit, remaining: c.remaining, endsAt: c.endsAt, paused: false, distractions: 0 };
+  }
   pushLog(session, 'info', 'session-start', ruleset.messages.sessionStart(enc));
   discoverFromAllOpen(enc, session);
   return session;
@@ -463,6 +470,9 @@ export function attemptHack(
         }
       }
     }
+    // Spoofed credentials stay quiet unless the check fails badly.
+    const heat = approach === 'deceive' ? (result.margin <= -5 ? 1 : 0) : result.margin <= -5 ? 2 : 1;
+    addHeat(enc, s, rs, heat, opts);
   }
   return { session: s, result, discovered, thresholdReached };
 }
@@ -553,6 +563,7 @@ export function solvePuzzle(enc: Encounter, session: Session, rs: Ruleset, nodeI
       }
     }
   }
+  addHeat(enc, s, rs, LOUD_PUZZLES.has(p.kind) ? 2 : 1, opts);
   return s;
 }
 
@@ -955,7 +966,7 @@ export function gmStopTrace(session: Session, rs: Ruleset): Session {
 }
 
 /** Pause or resume a countdown. */
-export function setPaused(session: Session, which: 'trace' | 'purge', paused: boolean, now = Date.now()): Session {
+export function setPaused(session: Session, which: 'trace' | 'purge' | 'sweep', paused: boolean, now = Date.now()): Session {
   const s = clone(session);
   const c = s[which];
   if (!c || c.paused === paused) return session;
@@ -973,10 +984,12 @@ export function setPaused(session: Session, which: 'trace' | 'purge', paused: bo
 export function tick(enc: Encounter, session: Session, rs: Ruleset, opts: Opts = {}): Session {
   const now = opts.now ?? Date.now();
   const due = (c: Countdown | null) => !!c && c.unit === 'seconds' && !c.paused && c.endsAt !== null && c.endsAt <= now;
-  if (!due(session.trace) && !due(session.purge)) return session;
+  const sweepDue = (w: SweepState | null | undefined) => !!w && w.unit === 'seconds' && !w.paused && w.endsAt !== null && w.endsAt <= now;
+  if (!due(session.trace) && !due(session.purge) && !sweepDue(session.sweep)) return session;
   const s = clone(session);
   if (due(s.trace)) traceFinal(enc, s, rs, opts);
   if (due(s.purge)) executePurge(enc, s, rs);
+  if (sweepDue(s.sweep)) raiseAlert(enc, s, rs, 'sweep', opts);
   return s;
 }
 
@@ -994,6 +1007,11 @@ export function nextRound(enc: Encounter, session: Session, rs: Ruleset, opts: O
   if (s.purge && s.purge.unit === 'rounds' && !s.purge.paused) {
     s.purge.remaining -= 1;
     if (s.purge.remaining <= 0) executePurge(enc, s, rs);
+  }
+  if (s.sweep && s.sweep.unit === 'rounds' && !s.sweep.paused) {
+    s.sweep.remaining -= 1;
+    if (s.sweep.remaining <= 0) raiseAlert(enc, s, rs, 'sweep', opts);
+    else if (s.sweep.remaining <= 2) pushLog(s, 'warning', 'sweep-near', `SYSADMIN: a sweep of the network starts in ${sweepText(s.sweep, 0)}.`);
   }
   return s;
 }
@@ -1106,6 +1124,7 @@ export function useControl(enc: Encounter, session: Session, rs: Ruleset, nodeId
   if (!ns.unlocked) throw new Error('Control is locked');
   const s = clone(session);
   const h = hackerFor(s, actor);
+  if (!ns.decoy) st(s, node).used = true;
   say(s, rs, 'success', 'controlUsed', { name: node.name, hacker: h?.name ?? 'Hacker', effect: ns.decoy ? 'Command accepted.' : node.content || 'Command accepted.' }, { nodeId });
   if (ns.decoy) pushLog(s, 'gm', 'decoy-control', `Decoy: ${node.name} did nothing.`, { nodeId, gmOnly: true });
   return s;
@@ -1262,6 +1281,7 @@ export function reconcileSession(enc: Encounter, session: Session, rs?: Ruleset)
   s.copied ??= [];
   s.round ??= 1;
   s.connection ??= 'basic';
+  if (s.objectivesDone) s.objectivesDone = s.objectivesDone.filter((id) => (enc.objectives ?? []).some((o) => o.id === id));
   s.formatVersion = SESSION_FORMAT_VERSION;
 
   const ids = new Set(enc.nodes.map((n) => n.id));
@@ -1283,5 +1303,206 @@ export function reconcileSession(enc: Encounter, session: Session, rs?: Ruleset)
   }
   const e = entryNode(enc);
   s.nodes[e.id] = { discovered: true, unlocked: true };
+  return s;
+}
+
+// ---------------------------------------------------------------- heat, the sysadmin sweep and alerts
+
+function sweepText(w: SweepState, now: number): string {
+  const n = w.unit === 'seconds' && w.endsAt !== null ? Math.max(0, Math.ceil((w.endsAt - now) / 1000)) : w.remaining;
+  return w.unit === 'rounds' ? `${n} round${n === 1 ? '' : 's'}` : `${n} seconds`;
+}
+
+export function heatLimit(enc: Encounter): number {
+  return Math.max(0, Math.floor(enc.heatLimit ?? 0));
+}
+
+/** Failed checks build heat. At the limit the network goes on alert, once. */
+function addHeat(enc: Encounter, s: Session, rs: Ruleset, amount: number, opts: Opts) {
+  const limit = heatLimit(enc);
+  if (!limit || amount <= 0 || s.alert) return;
+  s.heat = (s.heat ?? 0) + amount;
+  if (s.heat >= limit) raiseAlert(enc, s, rs, 'heat', opts);
+  else if (s.heat * 4 >= limit * 3 && s.heat - amount < Math.ceil((limit * 3) / 4))
+    pushLog(s, 'warning', 'heat-high', 'HEAT RISING: the logs are filling with errors. Someone will notice soon.');
+}
+
+const ALERT_TEXT: Record<'heat' | 'sweep' | 'gm', string> = {
+  heat: 'NETWORK ALERT: too many errors in the logs. Security wakes up: alarms and traces are live.',
+  sweep: 'NETWORK ALERT: the sysadmin\'s sweep finds the intrusion. Alarms and traces are live.',
+  gm: 'NETWORK ALERT: the intrusion has been noticed. Alarms and traces are live.',
+};
+
+/**
+ * The network notices the intrusion: every armed alarm and trace that has not
+ * gone off yet fires. With root access the hackers are the admin, so nothing fires.
+ */
+function raiseAlert(enc: Encounter, s: Session, rs: Ruleset, cause: 'heat' | 'sweep' | 'gm', opts: Opts) {
+  if (s.alert) return;
+  s.alert = { at: new Date(opts.now ?? Date.now()).toISOString(), cause };
+  s.sweep = null;
+  if (s.root) {
+    pushLog(s, 'info', 'network-alert-root', 'The network goes on alert, but with root access the hackers are the admin. Nothing fires.');
+    return;
+  }
+  pushLog(s, 'warning', 'network-alert', ALERT_TEXT[cause]);
+  for (const trap of enc.nodes.filter((t) => (t.type === 'alarm' || t.type === 'trace') && isLive(s, t) && !nodeState(s, t.id).fired)) {
+    fireTrap(enc, s, rs, trap, undefined, opts);
+  }
+}
+
+export function sweepDc(enc: Encounter, session: Session): number {
+  return Math.max(1, Math.floor(enc.sweepDc ?? 12)) + (session.sweep?.distractions ?? 0);
+}
+
+/**
+ * Distract the sysadmin (Deception or Persuasion, made by anyone at the table).
+ * Success: +2 rounds and the next try is 1 harder. Failing by 5 or more: the admin hurries, -1 round.
+ */
+export function distractAdmin(enc: Encounter, session: Session, rs: Ruleset, check: CheckInput, who: string, opts: Opts = {}): { session: Session; result: CheckResult } {
+  if (!session.sweep) throw new Error('No sysadmin sweep is coming');
+  if (session.alert) throw new Error('The network is already on alert');
+  const s = clone(session);
+  const now = opts.now ?? Date.now();
+  const w = s.sweep!;
+  const result = rs.resolveCheck(check, sweepDc(enc, session));
+  const delta = result.success ? 2 : result.margin <= -5 ? -1 : 0;
+  const amount = w.unit === 'rounds' ? delta : delta * roundSeconds(rs, enc);
+  if (w.unit === 'seconds' && w.endsAt !== null) w.endsAt += amount * 1000;
+  else w.remaining += amount;
+  if (result.success) w.distractions += 1;
+  const name = who.trim().slice(0, 40) || 'Someone';
+  const time = sweepText(w, now);
+  if (delta > 0) pushLog(s, 'success', 'distract-success', `${name} keeps the sysadmin busy. Sweep in ${time}. ${result.total} vs DC ${result.dc}.`);
+  else if (delta < 0) pushLog(s, 'failure', 'distract-slip', `${name}'s distraction makes the sysadmin suspicious. Sweep in ${time}. ${result.total} vs DC ${result.dc}.`);
+  else pushLog(s, 'info', 'distract-hold', `${name} can't hold the sysadmin's attention. Sweep in ${time}. ${result.total} vs DC ${result.dc}.`);
+  s.log.at(-1)!.publicText = s.log.at(-1)!.text.replace(/ \d+ vs DC \d+\.$/, '');
+  const left = w.unit === 'seconds' && w.endsAt !== null ? w.endsAt - now : w.remaining;
+  if (left <= 0) raiseAlert(enc, s, rs, 'sweep', opts);
+  return { session: s, result };
+}
+
+/** GM: set the heat, raise the alert by hand, or stand the network down. */
+export function gmSetHeat(enc: Encounter, session: Session, rs: Ruleset, heat: number, opts: Opts = {}): Session {
+  const s = clone(session);
+  s.heat = Math.max(0, Math.floor(Number.isFinite(heat) ? heat : 0));
+  const limit = heatLimit(enc);
+  if (limit && s.heat >= limit) raiseAlert(enc, s, rs, 'heat', opts);
+  return s;
+}
+
+export function gmAlert(enc: Encounter, session: Session, rs: Ruleset, on: boolean, opts: Opts = {}): Session {
+  const s = clone(session);
+  if (on) raiseAlert(enc, s, rs, 'gm', opts);
+  else if (s.alert) {
+    s.alert = null;
+    s.heat = 0;
+    pushLog(s, 'gm', 'alert-cleared', 'The network stands down. Heat is back to zero.');
+  }
+  return s;
+}
+
+// ---------------------------------------------------------------- objectives
+
+/** The run's objectives. With none set, gaining root access is the goal. */
+export function objectivesOf(enc: Encounter): Objective[] {
+  return enc.objectives?.length ? enc.objectives : [{ id: 'root', kind: 'root' }];
+}
+
+export function objectiveLabel(enc: Encounter, o: Objective): string {
+  if (o.label?.trim()) return o.label.trim();
+  const name = o.nodeId ? (getNode(enc, o.nodeId)?.name ?? 'a node') : 'a node';
+  switch (o.kind) {
+    case 'root':
+      return 'Gain root access';
+    case 'open':
+      return `Break into ${name}`;
+    case 'control':
+      return `Operate ${name}`;
+    default:
+      return 'Objective';
+  }
+}
+
+function objectiveMet(s: Session, o: Objective): boolean {
+  switch (o.kind) {
+    case 'root':
+      return s.root;
+    case 'open':
+      return !!o.nodeId && (isOpen(s, o.nodeId) || !!nodeState(s, o.nodeId).destroyed);
+    case 'control':
+      return !!o.nodeId && !!nodeState(s, o.nodeId).used;
+    default:
+      return false;
+  }
+}
+
+/** Every hacker has left the network (or was thrown out of it). */
+function allJackedOut(s: Session): boolean {
+  return Object.values(s.hackers).every((h) => h.status !== 'connected');
+}
+
+/** The goal is met: enough objectives done. Jacking out may still be needed. */
+export function goalMet(enc: Encounter, s: Session): boolean {
+  const all = objectivesOf(enc);
+  const done = new Set(s.objectivesDone ?? []);
+  return enc.objectiveMode === 'any' ? all.some((o) => done.has(o.id)) : all.every((o) => done.has(o.id));
+}
+
+/**
+ * Ticks off objectives that are now met and marks the run complete when the goal is reached.
+ * Called after every action. Returns the same object when nothing changed.
+ */
+export function updateObjectives(enc: Encounter, session: Session, rs: Ruleset, opts: Opts = {}): Session {
+  if (session.complete) return session;
+  const done = new Set(session.objectivesDone ?? []);
+  const newly = objectivesOf(enc).filter((o) => !done.has(o.id) && objectiveMet(session, o));
+  const already = goalMet(enc, session);
+  if (!newly.length && (!!session.reopened || !(already && (!enc.requireJackOut || allJackedOut(session))))) return session;
+  const s = clone(session);
+  s.objectivesDone = [...done, ...newly.map((o) => o.id)];
+  const many = objectivesOf(enc).length > 1;
+  if (many) for (const o of newly) pushLog(s, 'success', 'objective-done', `OBJECTIVE: ${objectiveLabel(enc, o)}. Done.`);
+  if (!goalMet(enc, s) || s.reopened) return s;
+  if (enc.requireJackOut && !allJackedOut(s)) {
+    if (!already) pushLog(s, 'success', 'objective-exfil', 'GOAL REACHED. Now jack out before anyone notices.');
+    return s;
+  }
+  completeRun(s, rs, opts);
+  return s;
+}
+
+function completeRun(s: Session, _rs: Ruleset, opts: Opts) {
+  s.complete = { at: new Date(opts.now ?? Date.now()).toISOString(), round: s.round };
+  s.trace = null;
+  s.sweep = null;
+  pushLog(s, 'success', 'objective-complete', 'OBJECTIVE COMPLETE. The run is a success.');
+}
+
+/** GM: tick or untick one objective. */
+export function gmSetObjective(enc: Encounter, session: Session, rs: Ruleset, id: string, done: boolean, opts: Opts = {}): Session {
+  const o = objectivesOf(enc).find((x) => x.id === id);
+  if (!o) throw new Error('No such objective');
+  const s = clone(session);
+  const set = new Set(s.objectivesDone ?? []);
+  if (done) set.add(id);
+  else set.delete(id);
+  s.objectivesDone = [...set];
+  pushLog(s, 'gm', 'gm-objective', `GM: "${objectiveLabel(enc, o)}" ${done ? 'done' : 'not done yet'}.`, { gmOnly: true });
+  if (!done && s.complete && !goalMet(enc, s)) s.complete = null;
+  return updateObjectives(enc, s, rs, opts);
+}
+
+/** GM: declare the run complete, or take it back. */
+export function gmSetComplete(_enc: Encounter, session: Session, rs: Ruleset, complete: boolean, opts: Opts = {}): Session {
+  const s = clone(session);
+  if (complete && !s.complete) {
+    s.reopened = false;
+    completeRun(s, rs, opts);
+  } else if (!complete && s.complete) {
+    s.complete = null;
+    s.reopened = true;
+    pushLog(s, 'gm', 'gm-reopen', 'GM: the run is back on.');
+  }
   return s;
 }

@@ -145,6 +145,8 @@ export class Room {
       if (now - last < PASSWORD_GAP_MS) throw new ActionError(`Wait a moment before trying another ${action.type === 'password' ? 'password' : 'answer'}`);
       this.lastPassword.set(user.id, now);
     }
+    // A distraction is credited to whoever made it; a spectator can't pass themselves off as someone else.
+    if (action.type === 'distract' && role !== 'gm') action = { ...action, by: user.username };
     const next = applyAction(this.encounter, this.session, this.ruleset, action, {
       role,
       actor: role === 'hacker' ? this.assignments[user.id] : typeof gmActor === 'string' ? gmActor : undefined,
