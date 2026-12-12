@@ -1,3 +1,5 @@
+import type { ArcanaRules } from '../../engine/arcana';
+import { wardDc } from '../../engine/arcana';
 import type { Ruleset, SkillDef, TierDef } from '../../engine/ruleset';
 import { getSetting, tierDef } from '../../engine/ruleset';
 import { daemonActive } from '../../engine/session';
@@ -55,6 +57,35 @@ const dcText = (dc: number) => `DC ${dc}`;
 const modChoice = (enc: Parameters<Ruleset['modifiers']>[0], key: string) =>
   getSetting<string>(esperGenesis, enc, key) === 'roll' ? 'roll' : 'dc';
 
+/**
+ * Techno-arcana: wards laid on nodes by esper powers (Core Manual ch. 9).
+ * The device-warding powers are written for the physical device, so they work on
+ * nodes; the MTG's "esper powers have no effect in the Matrix" is left to matrix combat.
+ */
+export const EG_ARCANA: Partial<ArcanaRules> = {
+  magic: 'esper power',
+  level: 'rank',
+  kindNames: { seal: 'seal', glyph: 'trigger', veil: 'illusion' },
+  detect: 'Esper Sense',
+  dispel: 'Unravel Effect',
+  dispelAbility: 'channeling ability',
+  open: 'Lock Breaker',
+  findCheck: 'Intelligence (Investigation)',
+  identifyCheck: 'Intelligence (Lore)',
+  unravelCheck: "Intelligence (Computers) with a hacker's kit",
+  identifyBase: 10,
+  // Lock Breaker and Black Hat suppress for 10 minutes; a password for 1 minute.
+  suppress: { open: 100, word: 10, unravel: 100 },
+  presets: [
+    { power: 'magnetic-seal', kind: 'seal', name: 'Magnetic Seal', level: 2, bonus: 10, school: 'kinesis', help: 'DC +10 while it holds. Lock Breaker suppresses it for 10 minutes; Unravel Effect ends it; its password quiets it for a minute.' },
+    { power: 'system-lock', kind: 'seal', name: 'System Lock', level: 3, replaceDc: true, school: 'clairsentient', help: "The node's DC becomes the esper's save DC (as written, only forge enhanced gear such as a universal access device can try). Black Hat suppresses it for 10 minutes; Unravel Effect ends it." },
+    { power: 'programmed-trigger', kind: 'glyph', name: 'Programmed Trigger', level: 3, effect: 'damage', damage: '5d8', damageType: 'lightning', save: 'Dexterity', school: 'metaphase', help: 'Explodes when the node opens: 5d8 (acid, cold, fire, lightning or thunder), Dexterity save for half. Investigation against the save DC finds it.' },
+    { power: 'sensor-trigger', kind: 'glyph', name: 'Sensor Trigger', level: 1, effect: 'alarm', school: 'forging', help: 'Opening the node alerts its owner: every alarm and trace fires. No damage.' },
+    { power: 'illusory-design', kind: 'veil', name: 'Illusory Design', level: 3, school: 'metaphase', help: 'An illusion hides the node. Investigation on the node before it, against the save DC, sees through it.' },
+    { power: 'negation-lattice', kind: 'seal', name: 'Negation lattice', level: 6, barrier: true, school: 'alteration', help: 'Homebrew: no hack gets through while it holds. Unravel Effect at rank 6, Black Hat, or the password.' },
+  ],
+};
+
 export const esperGenesis: Ruleset = {
   id: 'esper-genesis',
   version: 1,
@@ -75,6 +106,15 @@ export const esperGenesis: Ruleset = {
   nodeTypes: [...NODE_TYPES],
   settings: [
     { key: 'firewallBonus', label: 'Firewall DC bonus', type: 'number', default: 2, help: 'Added to the tier DC of Firewall nodes. Not added to a custom DC.' },
+    {
+      key: 'wardHack',
+      label: 'Hacking a ward by hand',
+      type: 'string',
+      default: 'disadvantage',
+      options: ['disadvantage', 'blackhat', 'kit'],
+      optionLabels: { disadvantage: 'Hacker\'s kit at disadvantage; normal with Black Hat running', blackhat: 'Only with Black Hat running (as written)', kit: 'Any hacker with a hacker\'s kit' },
+      help: 'Int (Computers) against the esper\'s save DC to quiet a seal (10 minutes) or wipe a trigger or illusion. The Core Manual only lets Black Hat do this.',
+    },
     { key: 'securityBonus', label: 'Security Daemon DC bonus', type: 'number', default: 2, help: 'Added to every other DC while a Security Daemon is active. Daemons do not stack.' },
     { key: 'rootByOverkill', label: 'Root by overkill', type: 'boolean', default: true, help: "Beating a node's DC by its tier's root threshold grants root access (tier 1 and up)." },
     { key: 'timeMode', label: 'Timers count', type: 'string', default: 'rounds', options: ['rounds', 'seconds'], optionLabels: { rounds: 'Rounds (the GM presses Next round)', seconds: 'Seconds (real-time clock)' }, help: 'Rounds suit combat at the table; seconds add real-time pressure.' },
@@ -229,18 +269,19 @@ export const esperGenesis: Ruleset = {
   }),
   shockgridDice: (tier) => Math.max(1, tier),
   maxCp: (intMod, prof) => Math.max(1, 10 + 2 * intMod + prof),
+  arcana: EG_ARCANA,
   connections: {
     basic: { label: 'Basic (screen and keypad)', crash: 'Device dead 1 minute; locked out of the network 1 hour.' },
     shallow: { label: 'Shallow dive (augmented reality)', crash: 'DC 15 Wisdom save or stunned until the end of next turn.' },
     deep: { label: 'Deep dive (full immersion)', crash: 'As shallow, and a failed save also gives 1 level of exhaustion.' },
   },
   nodeDc(node, { encounter, session }) {
-    if (node.customDc != null) return node.customDc + securityBonus(node, encounter, session);
+    if (node.customDc != null) return wardDc(node, session, node.customDc + securityBonus(node, encounter, session));
     const t = tierDef(esperGenesis, node.tier);
     let dc = t.dc;
     if (node.type === 'firewall') dc += getSetting<number>(esperGenesis, encounter, 'firewallBonus');
     if (node.type === 'root') dc += t.rootThreshold;
-    return dc + securityBonus(node, encounter, session);
+    return wardDc(node, session, dc + securityBonus(node, encounter, session));
   },
   resolveCheck(check: CheckInput, dc: number) {
     const margin = check.total - dc;

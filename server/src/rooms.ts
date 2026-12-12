@@ -140,9 +140,9 @@ export class Room {
   /** A game action from one person. The rules check what their role allows. */
   act(user: User, action: Action, gmActor?: string, now = Date.now()) {
     const role = this.role(user.id);
-    if (role === 'hacker' && (action.type === 'password' || action.type === 'solvePuzzle')) {
+    if (role === 'hacker' && (action.type === 'password' || action.type === 'solvePuzzle' || action.type === 'wardWord')) {
       const last = this.lastPassword.get(user.id) ?? -Infinity;
-      if (now - last < PASSWORD_GAP_MS) throw new ActionError(`Wait a moment before trying another ${action.type === 'password' ? 'password' : 'answer'}`);
+      if (now - last < PASSWORD_GAP_MS) throw new ActionError(`Wait a moment before trying another ${action.type === 'solvePuzzle' ? 'answer' : 'password'}`);
       this.lastPassword.set(user.id, now);
     }
     // A distraction is credited to whoever made it; a spectator can't pass themselves off as someone else.

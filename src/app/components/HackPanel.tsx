@@ -32,6 +32,7 @@ export function CheckForm({
   feedback,
   submitLabel,
   children,
+  preset,
 }: {
   ruleset: Ruleset;
   title: string;
@@ -45,6 +46,8 @@ export function CheckForm({
   feedback?: boolean;
   submitLabel?: string;
   children?: React.ReactNode;
+  /** Modifier ids ticked to start with ("Without Black Hat" on a ward hack). */
+  preset?: string[];
 }) {
   const [manual, setManual] = useState<RollMode>('normal');
   const [how, setHow] = useState<'roll' | 'total'>('roll');
@@ -60,7 +63,10 @@ export function CheckForm({
     if (!bonusEdited) setBonus(String(suggested ?? 0));
   }, [suggested, bonusEdited]);
   const [typed, setTyped] = useState('');
-  const [ticked, setTicked] = useState<string[]>(feedback && modifiers?.some((m) => m.id === 'feedback') ? ['feedback'] : []);
+  const [ticked, setTicked] = useState<string[]>(() => [
+    ...(feedback && modifiers?.some((m) => m.id === 'feedback') ? ['feedback'] : []),
+    ...(preset ?? []).filter((id) => modifiers?.some((m) => m.id === id)),
+  ]);
   const [lastResult, setLast] = useState<{ text: string; secret: boolean } | null>(null);
   const secret = useContext(SecretRolls);
   // Hide an old roll once the GM switches secret rolls on or off.
