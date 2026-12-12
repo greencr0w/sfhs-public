@@ -17,6 +17,7 @@ import { NO_BLACK_HAT, arcanaOf } from '../../engine';
 import type { WardActions } from '../components/WardPanel';
 import { glitchFor, trigger } from '../fx';
 import { ObjectivesPanel, PressureAlerts, VictoryBanner } from '../components/Objectives';
+import { DeckPanel, PlanningPanel, RivalPanel } from '../components/Extras';
 import type { Prefs } from '../storage';
 
 const ABILITY: Record<string, string> = { Str: 'Strength', Dex: 'Dexterity', Con: 'Constitution', Int: 'Intelligence', Wis: 'Wisdom', Cha: 'Charisma' };
@@ -28,8 +29,19 @@ const BLOCK_TEXT: Record<string, string> = {
   puzzle: 'Solve the puzzle to get in.',
   'locked-out': 'The terminal is locked out.',
   disconnected: 'This hacker is not connected.',
+  planning: 'The run has not started: the crew is still planning.',
   warded: 'An esper seal bars this node. Suppress it, unravel it, or send its password (see Techno-arcana below).',
 };
+
+/** A node's own edge plus a complication waiting for the next hack check. */
+function nodeBoost(view: View, node: ViewNode) {
+  const a = node.edge;
+  const b = view.nextCheck;
+  if (!a && !b) return null;
+  if (!a || !b) return { ...(a ?? b)! };
+  const bonus = (a.bonus ?? 0) + (b.bonus ?? 0);
+  return { from: `${a.from}, ${b.from}`, ...(a.advantage || b.advantage ? { advantage: true } : {}), ...(a.disadvantage || b.disadvantage ? { disadvantage: true } : {}), ...(bonus ? { bonus } : {}) };
+}
 
 function clockText(c: ViewCountdown, now: number): string {
   if (c.unit === 'rounds') return `${c.remaining} round${c.remaining === 1 ? '' : 's'}`;
@@ -125,6 +137,9 @@ export function Console({
     if (n.ward && !n.ward.ended) tags.push(n.ward.suppressed ? 'WARD QUIET' : n.ward.kind === 'glyph' ? 'TRIGGER' : n.ward.kind ? n.ward.kind.toUpperCase() : 'AURA');
     const goal = view.objectives.find((o) => o.nodeId === n.id);
     if (goal) tags.push(goal.done ? 'GOAL DONE' : 'GOAL');
+    if (n.edge && !n.unlocked) tags.push('EDGE');
+    if (n.dcMod && !n.unlocked) tags.push(`DC ${n.dcMod > 0 ? '+' : ''}${n.dcMod}`);
+    if (view.rival?.at === n.id) (tags.push(view.rival.won ? 'RIVAL GOT IT' : 'RIVAL'), (tone ??= 'warn'));
     return {
       id: n.id,
       type: n.type,
@@ -155,12 +170,17 @@ export function Console({
     <div className={`screen ${gm ? 'screen--run' : 'screen--play'}`}>
       <div className="toolbar">
         {!gm && <strong>{view.encounterName}</strong>}
-        <span className="chip">Round {view.round}</span>
-        {gm && (
-          <button className="btn" onClick={() => act({ type: 'nextRound' })}>
-            Next round
-          </button>
-        )}
+        {view.planning?.active ? <span className="chip chip--warn">PLANNING</span> : <span className="chip">Round {view.round}</span>}
+        {gm &&
+          (view.planning?.active ? (
+            <button className="btn btn--primary" onClick={() => act({ type: 'gmStartRun' })}>
+              Start the run
+            </button>
+          ) : (
+            <button className="btn" onClick={() => act({ type: 'nextRound' })}>
+              Next round
+            </button>
+          ))}
         <span className={`chip ${view.failures >= view.failureThreshold ? 'chip--danger' : ''}`}>
           Failures {view.failures}/{view.failureThreshold}
         </span>
@@ -270,6 +290,18 @@ export function Console({
               onTick={(id, done) => act({ type: 'gmObjective', id, done })}
               onComplete={(complete) => act({ type: 'gmComplete', complete })}
             />
+            <PlanningPanel
+              view={view}
+              gm={gm}
+              ruleset={ruleset}
+              selected={node}
+              canScout
+              onScout={(c, by) => dispatch({ type: 'scout', check: { ...c, actor: actorId }, ...(by || hacker ? { by: by || hacker!.name } : {}) })}
+              onSpend={(use, nodeId) => act({ type: 'spendIntel', use, ...(nodeId ? { nodeId } : {}) })}
+              onStart={() => act({ type: 'gmStartRun' })}
+            />
+            <DeckPanel view={view} gm={gm} onDraw={() => act({ type: 'gmDrawComplication' })} />
+            <RivalPanel view={view} ruleset={ruleset} canAct={canAct} onCounter={check((c) => ({ type: 'counterRival', check: c }))} onSelect={setSelected} />
             {!ctl.fixedActor && view.hackers.length > 1 && (
               <label className="field field--inline">
                 Acting as
@@ -636,7 +668,8 @@ function NodePanel({
       <p className="readout">
         {TYPE_LABEL[node.type]}
         {node.variant && node.type === 'control' ? ` (${node.variant})` : ''} · Tier {node.tier}
-        {node.dc !== undefined && node.type !== 'entry' ? ` · DC ${node.dc}` : ''} · {node.erased ? 'erased' : node.destroyed ? 'deleted' : node.unlocked ? 'open' : 'locked'}
+        {node.dc !== undefined && node.type !== 'entry' ? ` · DC ${node.dc}` : ''}
+        {node.dcMod ? ` (${node.dcMod > 0 ? '+' : ''}${node.dcMod} from intel or a complication)` : ''} · {node.erased ? 'erased' : node.destroyed ? 'deleted' : node.unlocked ? 'open' : 'locked'}
       </p>
 
       {node.erased && <p className="hint">Erased by the purge.</p>}
@@ -664,10 +697,11 @@ function NodePanel({
         </button>
       )}
 
-      {node.puzzle && !node.puzzle.solved && !node.unlocked && !node.erased && (
-        <PuzzlePanel puzzle={node.puzzle} answer={node.gm?.puzzle} canAct={canAct && node.puzzle.workable && !support} sound={sound} onSolve={act.solve} />
+      {node.puzzle && !node.puzzle.solved && !node.unlocked && !node.erased && !node.puzzle.burned && (
+        <PuzzlePanel puzzle={node.puzzle} answer={node.gm?.puzzle} canAct={canAct && node.puzzle.workable && !support} sound={sound} onSolve={act.solve} startedAt={view.startedAt} />
       )}
-      {node.puzzle?.solved && !node.unlocked && <p className="hint">Puzzle cracked. Now hack the node itself.</p>}
+      {node.puzzle?.burned && !node.unlocked && <p className="hint">Too many wrong answers: the edge on this node is burned. Hack it the hard way.</p>}
+      {node.puzzle?.solved && !node.unlocked && <p className="hint">{node.puzzle.mode === 'edge' ? 'Puzzle cracked: the edge is ready for the next check.' : 'Puzzle cracked. Now hack the node itself.'}</p>}
 
       {canAct && node.hackable && support && (
         <div className="stack">
@@ -715,6 +749,8 @@ function NodePanel({
             onSubmit={(c) => act.hack(view.dynamic && node.type !== 'skill' ? { ...c, approach } : c)}
             modifiers={node.type === 'skill' ? undefined : modifiers}
             feedback={hacker?.feedback}
+            boost={nodeBoost(view, node)}
+            timing={view.timingBar ? { dc: node.dc } : null}
           />
           <PasswordForm onTry={act.password} />
         </>

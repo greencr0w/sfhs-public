@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { rollDice } from '../../engine';
-import type { CheckInput, Ruleset, RollMode, SituationModifier } from '../../engine';
+import type { Boost, CheckInput, Ruleset, RollMode, SituationModifier } from '../../engine';
+import { TimingBar } from './TimingBar';
 
 /** True when the GM uses secret rolls: players send their bonus and the server rolls. */
 export const SecretRolls = createContext(false);
@@ -32,6 +33,8 @@ export function CheckForm({
   feedback,
   submitLabel,
   children,
+  boost,
+  timing,
   preset,
 }: {
   ruleset: Ruleset;
@@ -46,6 +49,10 @@ export function CheckForm({
   feedback?: boolean;
   submitLabel?: string;
   children?: React.ReactNode;
+  /** Edges waiting for this check (minigames, intel, complications). */
+  boost?: Boost | null;
+  /** Show the timing bar: stopping it in the sweet spot gives advantage. Harder DCs make the spot smaller. */
+  timing?: { dc?: number } | null;
   /** Modifier ids ticked to start with ("Without Black Hat" on a ward hack). */
   preset?: string[];
 }) {
@@ -72,12 +79,20 @@ export function CheckForm({
   // Hide an old roll once the GM switches secret rolls on or off.
   const last = lastResult && lastResult.secret === secret ? lastResult.text : null;
 
+  const [timed, setTimed] = useState<'hit' | 'miss' | null>(null);
   const activeMods = (modifiers ?? []).filter((m) => ticked.includes(m.id));
-  const mode = rollModes ? combineModes([manual, ...activeMods.map((m) => m.mode ?? 'normal')]) : 'normal';
+  // Secret rolls: the server adds the edges it knows about; the timing bar is the player's own.
+  const edgeModes: RollMode[] = [
+    ...(boost && !secret ? [boost.advantage ? 'advantage' : 'normal', boost.disadvantage ? 'disadvantage' : 'normal'] as RollMode[] : []),
+    ...(timed === 'hit' ? ['advantage' as RollMode] : []),
+  ];
+  const edgeBonus = boost && !secret ? (boost.bonus ?? 0) : 0;
+  const mode = rollModes ? combineModes([manual, ...activeMods.map((m) => m.mode ?? 'normal'), ...edgeModes]) : 'normal';
   const dcShift = activeMods.reduce((a, m) => a + m.dc, 0);
 
   const submit = () => {
     const mods = activeMods.map((m) => m.id);
+    setTimed(null);
     if (secret) {
       const b = Number.parseInt(bonus, 10) || 0;
       setLast({ text: 'Sent. The result is in the log.', secret: true });
@@ -85,7 +100,7 @@ export function CheckForm({
       return;
     }
     if (how === 'roll') {
-      const b = Number.parseInt(bonus, 10) || 0;
+      const b = (Number.parseInt(bonus, 10) || 0) + edgeBonus;
       const dice = rollDice(ruleset.diceForMode(mode), 20);
       const total = ruleset.totalFromDice(dice, b, mode);
       setLast({ text: `Rolled ${dice.join(' & ')}${mode !== 'normal' ? ` (${mode})` : ''} ${b >= 0 ? '+' : '-'} ${Math.abs(b)} = ${total}`, secret: false });
@@ -113,6 +128,17 @@ export function CheckForm({
       </h3>
       <p className="hint">{check} check</p>
       {children}
+      {boost && (
+        <p className="edge-note">
+          EDGE: {[boost.advantage && !boost.disadvantage ? 'advantage' : '', boost.disadvantage && !boost.advantage ? 'disadvantage' : '', boost.bonus ? fmt(boost.bonus) : ''].filter(Boolean).join(' and ') || 'cancels out'}{' '}
+          <span className="hint">
+            ({boost.from}){secret ? ' The server adds it to the roll.' : how === 'total' && boost.bonus ? ' Add the bonus to your total.' : ''}
+          </span>
+        </p>
+      )}
+      {timing && (
+        <TimingBar dc={timing.dc} result={timed} onResult={setTimed} />
+      )}
       {modifiers && modifiers.length > 0 && (
         <details>
           <summary className="hint">Situation ({activeMods.length} ticked)</summary>

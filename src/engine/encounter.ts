@@ -183,6 +183,7 @@ export function deleteNode(enc: Encounter, id: string): Encounter {
   // Objectives aimed at the deleted node go with it.
   const objectives = enc.objectives?.filter((o) => o.nodeId !== id);
   if (objectives && objectives.length !== enc.objectives!.length) enc = { ...enc, objectives };
+  if (enc.rival?.targetId === id) enc = { ...enc, rival: { ...enc.rival, targetId: undefined } };
   return touch(
     enc,
     enc.nodes

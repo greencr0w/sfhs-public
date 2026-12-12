@@ -2,13 +2,16 @@ import { childrenOf, entryNode, getNode } from './encounter';
 import { rollDice } from './dice';
 import type { Rng } from './dice';
 import { getSetting, phrase } from './ruleset';
-import { checkAnswer, maxHints } from './puzzle';
+import { EDGE_TRIES, checkAnswer, matrixUploads, maxHints, traceEpoch } from './puzzle';
+import { COMPLICATIONS } from './complications';
 import { arcanaOf, dispelDc, identifyDc, parseDice, veiled, wardActive, wardBars, wardKnown, wardState, wordMatches } from './arcana';
 import type { WardPurpose, WardState } from './arcana';
 import type { CheckResult, PhraseKey, Ruleset } from './ruleset';
 import { NODE_CATEGORY, isCountermeasure } from './types';
 import type {
+  Boost,
   CheckInput,
+  IntelUse,
   ConnectionType,
   Countdown,
   Encounter,
@@ -183,7 +186,12 @@ function modifierDc(rs: Ruleset, enc: Encounter, check: CheckInput): number {
 
 /** The DC for a check against a node, including situation modifiers. */
 export function checkDc(enc: Encounter, session: Session, rs: Ruleset, node: NetNode, check?: CheckInput, extra = 0): number {
-  return rs.nodeDc(node, { encounter: enc, session }) + (check ? modifierDc(rs, enc, check) : 0) + extra;
+  return nodeDcNow(enc, session, rs, node) + (check ? modifierDc(rs, enc, check) : 0) + extra;
+}
+
+/** A node's DC now: the ruleset's DC plus any change from planning or complications. */
+export function nodeDcNow(enc: Encounter, session: Session, rs: Ruleset, node: NetNode): number {
+  return rs.nodeDc(node, { encounter: enc, session }) + (nodeState(session, node.id).dcMod ?? 0);
 }
 
 /**
@@ -276,12 +284,14 @@ export function startSession(enc: Encounter, ruleset: Ruleset, now = new Date())
     };
     if (n.type === 'threat') session.threats[n.id] = threatState(ruleset, n);
   }
-  const sweep = Math.max(0, Math.floor(enc.sweepRounds ?? 0));
-  if (sweep > 0) {
-    const c = startCountdown(ruleset, enc, '', sweep, sweep * roundSeconds(ruleset, enc), now.getTime());
-    session.sweep = { unit: c.unit, remaining: c.remaining, endsAt: c.endsAt, paused: false, distractions: 0 };
-  }
+  const planning = planningRules(enc);
+  if (planning) session.planning = { active: true, rollsLeft: planning.rolls, intel: 0 };
+  else startSweep(enc, session, ruleset, now.getTime());
+  if (enc.complications) session.deck = { pile: deckCards(enc), drawn: [] };
+  const rival = rivalPath(enc);
+  if (rival) session.rival = { at: rival[0]!, stalled: 0, won: false, knocks: 0 };
   pushLog(session, 'info', 'session-start', ruleset.messages.sessionStart(enc));
+  if (planning) pushLog(session, 'info', 'planning-start', `PLANNING: before the run, the crew may make ${planning.rolls} scouting check${planning.rolls === 1 ? '' : 's'} (DC ${planning.dc}) to gather intel. The GM starts the run.`);
   discoverFromAllOpen(enc, session);
   return session;
 }
@@ -298,6 +308,7 @@ export type AttemptBlock =
   | 'threat'
   | 'destroyed'
   | 'puzzle'
+  | 'planning'
   | 'warded';
 
 /** Why a node can't be hacked right now, or null if it can. */
@@ -308,6 +319,7 @@ export function attemptBlock(enc: Encounter, session: Session, nodeId: string, a
   if (!ns.discovered) return 'not-discovered';
   if (ns.destroyed || ns.erased) return 'destroyed';
   if (ns.unlocked) return 'already-open';
+  if (session.planning?.active) return 'planning';
   if (node.type === 'threat') return 'threat';
   if (!pathOpen(enc, session, nodeId)) return 'parent-locked';
   if (session.lockout) return 'locked-out';
@@ -324,14 +336,14 @@ export function attemptBlock(enc: Encounter, session: Session, nodeId: string, a
  */
 function puzzleWaiting(node: NetNode, ns: NodeState): boolean {
   const p = node.puzzle;
-  if (!p || ns.puzzleSolved || p.mode === 'or') return false;
+  if (!p || ns.puzzleSolved || p.mode === 'or' || p.mode === 'edge') return false;
   if (p.mode === 'and') return !!ns.checkPassed;
   return (ns.hints ?? 0) >= maxHints(p);
 }
 
 /** True when a successful check on this node goes to the puzzle instead of opening it. */
 function puzzleGates(node: NetNode, ns: NodeState): boolean {
-  return !!node.puzzle && node.puzzle.mode !== 'or' && !ns.puzzleSolved;
+  return !!node.puzzle && node.puzzle.mode !== 'or' && node.puzzle.mode !== 'edge' && !ns.puzzleSolved;
 }
 
 export interface HackOutcome {
@@ -419,6 +431,8 @@ export function attemptHack(
   const result = rs.resolveCheck(check, dc);
   let discovered: NetNode[] = [];
   let thresholdReached = false;
+  const boosts = consumeBoosts(s, node);
+  if (boosts) pushLog(s, 'info', 'edge-used', `EDGE: ${boosts} on this check.`, { nodeId });
 
   if (approach === 'process') return processNode(enc, s, node, result, actor, opts);
   if (result.success && puzzleGates(node, nodeState(s, nodeId))) return puzzleProgress(s, node, result);
@@ -484,6 +498,8 @@ export function attemptHack(
 }
 
 const PUZZLE_NAMES: Record<string, string> = {
+  matrix: 'code matrix',
+  trace: 'signal trace',
   portknock: 'port knock',
   rotors: 'cipher rotors',
   passphrase: 'passphrase',
@@ -534,7 +550,9 @@ export function solvePuzzle(enc: Encounter, session: Session, rs: Ruleset, nodeI
   const ns = st(s, node);
   const what = PUZZLE_NAMES[p.kind] ?? 'puzzle';
   const who = hackerFor(s, actor);
-  if (checkAnswer(p, answer)) {
+  const epoch = traceEpoch(p, (opts.now ?? Date.now()) - Date.parse(s.startedAt));
+  if (p.mode === 'edge') return solveForEdge(s, node, answer, epoch, who?.name);
+  if (checkAnswer(p, answer, { epoch })) {
     ns.puzzleSolved = true;
     const opens = p.mode !== 'and' || !!ns.checkPassed;
     pushLog(s, 'success', 'puzzle-solved', opens ? `ACCEPTED: the ${what} checks out. ${node.name} opens.` : `ACCEPTED: the ${what} checks out. Now break ${node.name} itself.`, { nodeId });
@@ -1001,9 +1019,13 @@ export function tick(enc: Encounter, session: Session, rs: Ruleset, opts: Opts =
 
 /** Combat rounds: advance one round. Round-based trace and purge count down. */
 export function nextRound(enc: Encounter, session: Session, rs: Ruleset, opts: Opts = {}): Session {
+  if (session.planning?.active) throw new Error('The run has not started yet');
   const s = clone(session);
   s.round += 1;
   say(s, rs, 'info', 'newRound', { round: s.round });
+  rivalTurn(enc, s, rs, opts);
+  const every = Math.floor(enc.complications?.every ?? 0);
+  if (every > 0 && (s.round - 1) % every === 0 && !s.complete) drawComplication(enc, s, rs, opts);
   if (s.trace && s.trace.unit === 'rounds' && !s.trace.paused) {
     s.trace.remaining -= 1;
     const node = getNode(enc, s.trace.nodeId)!;
@@ -1775,4 +1797,363 @@ export function gmSetComplete(_enc: Encounter, session: Session, rs: Ruleset, co
     pushLog(s, 'gm', 'gm-reopen', 'GM: the run is back on.');
   }
   return s;
+}
+
+// ---------------------------------------------------------------- edges (minigames, planning, complications)
+
+function mergeBoost(a: Boost | null | undefined, b: Boost): Boost {
+  if (!a) return { ...b };
+  const out: Boost = { from: `${a.from}, ${b.from}`, bonus: (a.bonus ?? 0) + (b.bonus ?? 0) };
+  if (a.advantage || b.advantage) out.advantage = true;
+  if (a.disadvantage || b.disadvantage) out.disadvantage = true;
+  if (!out.bonus) delete out.bonus;
+  return out;
+}
+
+/** Everything waiting for the next hack check on a node: the node's own edge and any complication. */
+export function pendingBoost(session: Session, nodeId: string): Boost | null {
+  const edge = nodeState(session, nodeId).edge;
+  const next = session.nextCheck ?? null;
+  if (!edge && !next) return null;
+  return next ? mergeBoost(edge, next) : { ...edge! };
+}
+
+export function boostText(b: Boost): string {
+  const parts: string[] = [];
+  if (b.advantage && !b.disadvantage) parts.push('advantage');
+  if (b.disadvantage && !b.advantage) parts.push('disadvantage');
+  if (b.bonus) parts.push(b.bonus > 0 ? `+${b.bonus}` : String(b.bonus));
+  return `${parts.join(' and ') || 'no change'} (${b.from})`;
+}
+
+/** Uses up the edges on a node and the next-check complication. Returns their text for the log. */
+function consumeBoosts(s: Session, node: NetNode): string | null {
+  const b = pendingBoost(s, node.id);
+  if (!b) return null;
+  delete st(s, node).edge;
+  s.nextCheck = null;
+  return boostText(b);
+}
+
+/** An edge-mode puzzle: right gives advantage (and +1 per extra matrix target); wrong costs nothing but a try. */
+function solveForEdge(s: Session, node: NetNode, answer: unknown, epoch: number, who?: string): Session {
+  const p = node.puzzle!;
+  const ns = st(s, node);
+  const what = PUZZLE_NAMES[p.kind] ?? 'puzzle';
+  if ((ns.puzzleTries ?? 0) >= EDGE_TRIES) throw new Error('The edge on this node is burned');
+  if (checkAnswer(p, answer, { epoch })) {
+    ns.puzzleSolved = true;
+    const extra = p.kind === 'matrix' && Array.isArray(answer) ? matrixUploads(p, answer as number[]).length - 1 : 0;
+    ns.edge = mergeBoost(ns.edge, { advantage: true, ...(extra > 0 ? { bonus: extra } : {}), from: what });
+    pushLog(s, 'success', 'puzzle-edge', `EDGE: ${who ? `${who} cracks` : 'the'} ${what} on ${node.name}. The next check on it has ${boostText(ns.edge)}.`, { nodeId: node.id });
+    return s;
+  }
+  ns.puzzleTries = (ns.puzzleTries ?? 0) + 1;
+  const left = EDGE_TRIES - ns.puzzleTries;
+  pushLog(s, 'info', 'puzzle-edge-miss', `NO EDGE: wrong ${what} on ${node.name}. ${left > 0 ? `${left} tr${left === 1 ? 'y' : 'ies'} left.` : 'The edge is burned; hack it the hard way.'}`, { nodeId: node.id });
+  return s;
+}
+
+// ---------------------------------------------------------------- heist planning
+
+export function planningRules(enc: Encounter): { rolls: number; dc: number } | null {
+  const p = enc.planning;
+  if (!p || !(p.rolls > 0)) return null;
+  return { rolls: Math.min(10, Math.floor(p.rolls)), dc: Math.max(1, Math.min(40, Math.floor(p.dc || 12))) };
+}
+
+function startSweep(enc: Encounter, s: Session, rs: Ruleset, now: number) {
+  const sweep = Math.max(0, Math.floor(enc.sweepRounds ?? 0));
+  if (sweep > 0) {
+    const c = startCountdown(rs, enc, '', sweep, sweep * roundSeconds(rs, enc), now);
+    s.sweep = { unit: c.unit, remaining: c.remaining, endsAt: c.endsAt, paused: false, distractions: 0 };
+  }
+}
+
+/**
+ * A scouting check before the run (any skill the GM accepts: Investigation, Computers, Stealth...).
+ * Success: 1 intel, 2 if it beats the DC by 10. Failing by 5 or more: someone noticed, +1 heat.
+ */
+export function scout(enc: Encounter, session: Session, rs: Ruleset, check: CheckInput, who: string, opts: Opts = {}): { session: Session; result: CheckResult } {
+  const rules = planningRules(enc);
+  if (!rules || !session.planning?.active) throw new Error('There is no planning phase now');
+  if (session.planning.rollsLeft <= 0) throw new Error('No scouting checks left');
+  const s = clone(session);
+  const p = s.planning!;
+  p.rollsLeft -= 1;
+  const result = rs.resolveCheck(check, rules.dc);
+  const name = who.trim().slice(0, 40) || 'Someone';
+  if (result.success) {
+    const got = result.margin >= 10 ? 2 : 1;
+    p.intel += got;
+    pushLog(s, 'success', 'scout-success', `SCOUTING: ${name} gathers ${got} intel. ${result.total} vs DC ${result.dc}.`);
+  } else if (result.margin <= -5) {
+    pushLog(s, 'failure', 'scout-noticed', `SCOUTING: ${name} is noticed. ${result.total} vs DC ${result.dc}.`);
+    if (heatLimit(enc)) s.heat = (s.heat ?? 0) + 1;
+  } else pushLog(s, 'info', 'scout-nothing', `SCOUTING: ${name} learns nothing useful. ${result.total} vs DC ${result.dc}.`);
+  s.log.at(-1)!.publicText = s.log.at(-1)!.text.replace(/ \d+ vs DC \d+\.$/, '');
+  void opts;
+  return { session: s, result };
+}
+
+/** Nodes "reveal" intel can find: not concealed, not members-only, with a parent already known. */
+export function revealCandidates(enc: Encounter, session: Session): NetNode[] {
+  return enc.nodes.filter(
+    (n) => !nodeState(session, n.id).discovered && !concealed(n) && !n.membersOnly && !!n.parentId && nodeState(session, n.parentId).discovered,
+  );
+}
+
+/**
+ * Spend one intel. reveal: map the next node out from what you know. prep: DC −2 on a locked node you know
+ * (at most −4). hint: one more hint on a node's puzzle. edge: advantage on the first check against a node.
+ */
+export function spendIntel(enc: Encounter, session: Session, rs: Ruleset, use: IntelUse, nodeId?: string): Session {
+  if (!session.planning?.active) throw new Error('There is no planning phase now');
+  if (session.planning.intel <= 0) throw new Error('No intel to spend');
+  const s = clone(session);
+  const target = nodeId ? getNode(enc, nodeId) : undefined;
+  const known = target && nodeState(s, target.id).discovered;
+  if (use !== 'reveal' && (!target || !known)) throw new Error('Pick a node you know about');
+  switch (use) {
+    case 'reveal': {
+      const next = revealCandidates(enc, s)[0];
+      if (!next) throw new Error('Nothing more to find from the outside');
+      st(s, next).discovered = true;
+      pushLog(s, 'success', 'intel-reveal', `INTEL: the crew maps ${next.name}.`, { nodeId: next.id });
+      break;
+    }
+    case 'prep': {
+      const ns = st(s, target!);
+      if (ns.unlocked) throw new Error('That node is already open');
+      if ((ns.dcMod ?? 0) <= -4) throw new Error('That node is as prepared as it gets (DC −4)');
+      ns.dcMod = (ns.dcMod ?? 0) - 2;
+      pushLog(s, 'success', 'intel-prep', `INTEL: the crew preps an exploit for ${target!.name} (DC ${ns.dcMod}).`, { nodeId: target!.id });
+      break;
+    }
+    case 'hint': {
+      const p = target!.puzzle;
+      const ns = st(s, target!);
+      if (!p || (ns.hints ?? 0) >= maxHints(p)) throw new Error('No hint to learn there');
+      ns.hints = (ns.hints ?? 0) + 1;
+      pushLog(s, 'success', 'intel-hint', `INTEL: the crew learns part of ${target!.name}'s puzzle.`, { nodeId: target!.id });
+      break;
+    }
+    case 'edge': {
+      const ns = st(s, target!);
+      if (ns.unlocked) throw new Error('That node is already open');
+      if (ns.edge?.advantage) throw new Error('That node already has an edge');
+      ns.edge = mergeBoost(ns.edge, { advantage: true, from: 'insider intel' });
+      pushLog(s, 'success', 'intel-edge', `INTEL: an insider tip on ${target!.name}: advantage on the first check.`, { nodeId: target!.id });
+      break;
+    }
+    default:
+      throw new Error('Unknown use of intel');
+  }
+  s.planning!.intel -= 1;
+  void rs;
+  return s;
+}
+
+/** GM: planning is over; the run starts (and the sweep clock with it). */
+export function gmStartRun(enc: Encounter, session: Session, rs: Ruleset, opts: Opts = {}): Session {
+  if (!session.planning?.active) throw new Error('The run has already started');
+  const s = clone(session);
+  s.planning!.active = false;
+  startSweep(enc, s, rs, opts.now ?? Date.now());
+  const left = s.planning!.intel;
+  pushLog(s, 'info', 'run-start', `THE RUN BEGINS.${left ? ` ${left} intel went unspent.` : ''}`);
+  const limit = heatLimit(enc);
+  if (limit && (s.heat ?? 0) >= limit) raiseAlert(enc, s, rs, 'heat', opts);
+  return s;
+}
+
+// ---------------------------------------------------------------- complications deck
+
+export function deckCards(enc: Encounter): string[] {
+  const chosen = enc.complications?.cards?.length ? new Set(enc.complications.cards) : null;
+  return COMPLICATIONS.filter((c) => (!chosen || chosen.has(c.id)) && (!c.needsRival || !!enc.rival)).map((c) => c.id);
+}
+
+function pickOne<T>(list: T[], opts: Opts): T | undefined {
+  if (!list.length) return undefined;
+  const r = (opts.rng ?? Math.random)();
+  return list[Math.min(list.length - 1, Math.floor(r * list.length))];
+}
+
+/** Draws a card and applies it. Mutates the (already cloned) session. */
+function drawComplication(enc: Encounter, s: Session, rs: Ruleset, opts: Opts) {
+  if (!enc.complications) return;
+  s.deck ??= { pile: deckCards(enc), drawn: [] };
+  if (!s.deck.pile.length) s.deck.pile = deckCards(enc);
+  const id = pickOne(s.deck.pile, opts);
+  if (!id) return;
+  s.deck.pile = s.deck.pile.filter((c) => c !== id);
+  const card = COMPLICATIONS.find((c) => c.id === id)!;
+  const lockedKnown = enc.nodes.filter((n) => nodeState(s, n.id).discovered && !nodeState(s, n.id).unlocked && n.type !== 'entry' && !isCountermeasure(n.type));
+  let detail = '';
+  switch (id) {
+    case 'shift-change':
+      if (s.sweep && !s.alert) {
+        if (s.sweep.unit === 'seconds' && s.sweep.endsAt !== null) s.sweep.endsAt -= roundSeconds(rs, enc) * 1000;
+        else s.sweep.remaining -= 1;
+        const left = s.sweep.unit === 'seconds' && s.sweep.endsAt !== null ? s.sweep.endsAt - (opts.now ?? Date.now()) : s.sweep.remaining;
+        if (left <= 0) raiseAlert(enc, s, rs, 'sweep', opts);
+      } else addHeat(enc, s, rs, 1, opts);
+      break;
+    case 'power-flicker':
+      s.nextCheck = mergeBoost(s.nextCheck, { disadvantage: true, from: card.title });
+      break;
+    case 'backup-window':
+      s.nextCheck = mergeBoost(s.nextCheck, { bonus: 2, from: card.title });
+      break;
+    case 'lucky-break':
+      s.nextCheck = mergeBoost(s.nextCheck, { advantage: true, from: card.title });
+      break;
+    case 'hot-patch':
+    case 'sloppy-admin': {
+      const n = pickOne(lockedKnown, opts);
+      if (n) {
+        const ns = st(s, n);
+        ns.dcMod = (ns.dcMod ?? 0) + (id === 'hot-patch' ? 2 : -2);
+        detail = ` (${n.name})`;
+      } else detail = ' (no locked node in sight: no effect)';
+      break;
+    }
+    case 'log-rotation':
+      if (heatLimit(enc) && !s.alert) s.heat = Math.max(0, (s.heat ?? 0) - 2);
+      break;
+    case 'honeypot':
+      addHeat(enc, s, rs, 2, opts);
+      break;
+    case 'rearm': {
+      const traps = enc.nodes.filter((t) => isCountermeasure(t.type) && t.type !== 'threat' && nodeState(s, t.id).disarmed && !nodeState(s, t.id).destroyed);
+      const t = pickOne(traps, opts);
+      if (t && !s.root) {
+        const ns = st(s, t);
+        ns.disarmed = false;
+        ns.unlocked = false;
+        ns.fired = false;
+        detail = ` (${t.name})`;
+      } else detail = ' (nothing to restart)';
+      break;
+    }
+    case 'ice-shuffle':
+      for (const n of enc.nodes) {
+        const ns = s.nodes[n.id];
+        if (n.puzzle && ns && !ns.puzzleSolved && (ns.hints ?? 0) > 0) ns.hints! -= 1;
+      }
+      break;
+    case 'rival-surge':
+      if (s.rival && !s.rival.won) rivalStep(enc, s, rs, true);
+      break;
+  }
+  const text = `${card.title}: ${card.text}${detail}`;
+  s.deck.drawn.push({ card: id, round: s.round, text });
+  pushLog(s, 'warning', 'complication', `COMPLICATION. ${text}`);
+}
+
+/** GM: draw a complication now. */
+export function gmDrawComplication(enc: Encounter, session: Session, rs: Ruleset, opts: Opts = {}): Session {
+  if (!enc.complications) throw new Error('This network has no complications deck');
+  const s = clone(session);
+  drawComplication(enc, s, rs, opts);
+  return s;
+}
+
+// ---------------------------------------------------------------- rival hacker
+
+/** The rival's target node. */
+export function rivalTarget(enc: Encounter): NetNode | undefined {
+  if (!enc.rival) return undefined;
+  const id = enc.rival.targetId ?? enc.objectives?.find((o) => o.nodeId)?.nodeId ?? enc.nodes.find((n) => n.type === 'root')?.id;
+  const n = id ? getNode(enc, id) : undefined;
+  return n && n.type !== 'entry' ? n : undefined;
+}
+
+/** Entry to target, following parents. */
+export function rivalPath(enc: Encounter): string[] | null {
+  const target = rivalTarget(enc);
+  if (!target) return null;
+  const path: string[] = [];
+  for (let n: NetNode | undefined = target; n; n = n.parentId ? getNode(enc, n.parentId) : undefined) {
+    path.unshift(n.id);
+    if (path.length > enc.nodes.length) return null;
+  }
+  return path;
+}
+
+export function rivalDc(enc: Encounter, session: Session): number {
+  return 10 + Math.floor(enc.rival?.bonus ?? 5) + (session.rival?.knocks ?? 0);
+}
+
+/** One step for the rival: nodes the party has opened are free; others need a check. */
+function rivalStep(enc: Encounter, s: Session, rs: Ruleset, free: boolean, opts: Opts = {}) {
+  const r = s.rival!;
+  const path = rivalPath(enc);
+  if (!path) return;
+  const i = path.indexOf(r.at);
+  const next = getNode(enc, path[i + 1] ?? '');
+  if (!next) return;
+  const name = enc.rival!.name || 'The rival';
+  let moved = free || isOpen(s, next.id);
+  if (!moved) {
+    const roll = rollDice(1, 20, opts.rng)[0]!;
+    const total = roll + Math.floor(enc.rival!.bonus ?? 5);
+    const dc = rs.nodeDc(next, { encounter: enc, session: s });
+    moved = total >= dc;
+    if (!moved) pushLog(s, 'gm', 'rival-stuck', `RIVAL: ${name} fails to break ${next.name} (${total} vs DC ${dc}).`, { gmOnly: true, nodeId: next.id });
+  }
+  if (!moved) return;
+  r.at = next.id;
+  const seen = nodeState(s, next.id).discovered;
+  if (next.id === path.at(-1)) {
+    r.won = true;
+    pushLog(s, 'warning', 'rival-won', `RIVAL: ${name} reaches ${seen ? next.name : 'their target'} first.`, { nodeId: next.id });
+  } else {
+    const left = path.length - 1 - path.indexOf(next.id);
+    const goal = nodeState(s, path.at(-1)!).discovered ? getNode(enc, path.at(-1)!)!.name : 'their target';
+    pushLog(s, 'warning', 'rival-move', `RIVAL: ${name} is ${left} node${left === 1 ? '' : 's'} from ${goal}.`, seen ? { nodeId: next.id } : {});
+  }
+}
+
+/** The rival's move at the start of a round. */
+function rivalTurn(enc: Encounter, s: Session, rs: Ruleset, opts: Opts) {
+  const r = s.rival;
+  if (!r || r.won || s.complete) return;
+  if (s.round <= 1 + Math.max(0, Math.floor(enc.rival?.delay ?? 0))) return;
+  if (r.stalled > 0) {
+    r.stalled -= 1;
+    pushLog(s, 'info', 'rival-stalled', `RIVAL: ${enc.rival!.name || 'The rival'} is still rebooting.`);
+    return;
+  }
+  rivalStep(enc, s, rs, false, opts);
+}
+
+/**
+ * Counter-hack the rival (a hack check against 10 + their bonus, +1 per earlier success).
+ * Success: they lose a round and fall back a node. Failing by 5 or more: they trace you back, +1 heat.
+ */
+export function counterRival(enc: Encounter, session: Session, rs: Ruleset, check: CheckInput, opts: Opts = {}): { session: Session; result: CheckResult } {
+  if (!session.rival || !enc.rival) throw new Error('There is no rival hacker');
+  if (session.rival.won) throw new Error('The rival already got there');
+  if (session.planning?.active) throw new Error('The run has not started yet');
+  const s = clone(session);
+  const h = activeHacker(s, check.actor);
+  const r = s.rival!;
+  const name = enc.rival.name || 'The rival';
+  const result = rs.resolveCheck(check, rivalDc(enc, session));
+  if (result.success) {
+    const path = rivalPath(enc) ?? [];
+    const i = path.indexOf(r.at);
+    if (i > 0) r.at = path[i - 1]!;
+    r.stalled += 1;
+    r.knocks += 1;
+    pushLog(s, 'success', 'rival-knocked', `COUNTER-HACK: ${h.name} knocks ${name} back a node. They lose a round. ${result.total} vs DC ${result.dc}.`);
+  } else {
+    recordFailure(s, h.id);
+    pushLog(s, 'failure', 'rival-counter-fail', `COUNTER-HACK: ${name} shrugs off ${h.name}. ${result.total} vs DC ${result.dc}.`);
+    if (result.margin <= -5) addHeat(enc, s, rs, 1, opts);
+  }
+  s.log.at(-1)!.publicText = s.log.at(-1)!.text.replace(/ \d+ vs DC \d+\.$/, '');
+  return { session: s, result };
 }

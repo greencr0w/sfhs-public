@@ -261,6 +261,14 @@ export function cueFor(event: string): Cue | null {
   if (event === 'heat-high' || event === 'sweep-near') return 'ping';
   if (event === 'distract-success') return 'success';
   if (event === 'distract-slip') return 'failure';
+  if (event === 'passwordBad' || event === 'puzzle-wrong' || event === 'puzzle-edge-miss') return 'denied';
+  if (event === 'puzzle-edge' || event.startsWith('intel-') || event === 'scout-success' || event === 'rival-knocked') return 'success';
+  if (event === 'scout-noticed' || event === 'rival-counter-fail') return 'failure';
+  if (event === 'complication') return 'glitch';
+  if (event === 'rival-move') return 'ping';
+  if (event === 'rival-won') return 'klaxon';
+  if (event === 'run-start') return 'connect';
+  if (event === 'puzzle-backlash') return 'zap';
   if (event === 'passwordBad' || event === 'puzzle-wrong') return 'denied';
   if (event === 'puzzle-backlash' || event === 'glyph') return 'zap';
   if (event === 'glyph-alarm') return 'alarm';

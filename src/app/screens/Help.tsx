@@ -95,6 +95,15 @@ export function Help() {
             countdown runs from the start of the run. Either one puts the network on alert: every armed alarm and trace goes off. Anyone in the party
             can distract the sysadmin (Deception or Persuasion) to buy 2 rounds.
           </li>
+          <li>
+            <strong>Table extras.</strong> In Network settings, all off until you tick them. <em>Timing bar</em>: before a hack check, stop a sweeping
+            marker inside a window for advantage. <em>Heist planning</em>: before the run, the crew makes scouting checks for intel, then spends it to
+            map a node, prep an exploit (DC −2), learn a puzzle hint or get an insider tip (advantage); you press Start the run. <em>Complications
+            deck</em>: a random twist every few rounds (or when you draw), such as a power flicker, a hot patch or a lucky break. <em>Rival
+            hacker</em>: an NPC racing the crew to a node, one node a round; a counter-hack knocks them back. The <em>code matrix</em> and{' '}
+            <em>signal trace</em> puzzles default to "puzzle gives an edge": the check still opens the node, and solving first gives advantage. Try
+            the Data Heist template to see them all.
+          </li>
           <li>Your work saves by itself. Use Export now and then to keep a backup file.</li>
         </ul>
 

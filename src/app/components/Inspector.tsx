@@ -1,3 +1,4 @@
+import { ExtrasSettings } from './ExtrasSettings';
 import { useState } from 'react';
 import { getSetting, isCountermeasure, newId, NODE_CATEGORY, objectiveLabel } from '../../engine';
 import { api } from '../api';
@@ -316,6 +317,7 @@ export function EncounterSettings({
       <p className="hint">Off is the usual 5e way: players roll without knowing the target. A Diagnose node shows them anyway.</p>
       <GoalSettings encounter={encounter} onChange={onChange} />
       <PressureSettings encounter={encounter} onChange={onChange} />
+      <ExtrasSettings encounter={encounter} onChange={onChange} />
       {ruleset.settings.map((s) => {
         const v = getSetting(ruleset, encounter, s.key);
         const set = (val: number | boolean | string) => onChange({ settings: { ...encounter.settings, [s.key]: val } });
