@@ -1,3 +1,4 @@
+import { wardDc } from '../../engine/arcana';
 import type { Ruleset, SkillDef, TierDef } from '../../engine/ruleset';
 import { getSetting, tierDef } from '../../engine/ruleset';
 import { daemonActive } from '../../engine/session';
@@ -182,18 +183,34 @@ export const starfinder1e: Ruleset = {
   }),
   shockgridDice: (tier) => Math.max(2, 2 * tier),
   maxCp: (intMod, ranks) => Math.max(1, 10 + 2 * intMod + ranks),
+  arcana: {
+    magic: 'magic',
+    level: 'level',
+    detect: 'Detect Magic',
+    dispel: 'Dispel Magic',
+    dispelAbility: 'caster level',
+    open: 'Knock',
+    findCheck: 'Perception',
+    identifyCheck: 'Mysticism',
+    unravelCheck: 'Mysticism',
+    presets: [
+      { power: 'mystic-seal', kind: 'seal', name: 'Mystic seal', level: 2, bonus: 10, school: 'abjuration', help: 'Homebrew: DC +10 while it holds. Dispel Magic ends it; its password quiets it.' },
+      { power: 'rune-trap', kind: 'glyph', name: 'Rune trap', level: 3, effect: 'damage', damage: '5d8', damageType: 'electricity', save: 'Reflex', school: 'abjuration', help: 'A magical trap that goes off when the node opens. Perception finds it; Mysticism disables it.' },
+      { power: 'holographic-image', kind: 'veil', name: 'Holographic image', level: 3, school: 'illusion', help: 'An illusion hides the node. Perception on the node before it sees through it.' },
+    ],
+  },
   connections: {
     basic: { label: 'Screen and keyboard', crash: 'Forced out; no reconnecting for a while.' },
     shallow: { label: 'Datajack (neural link)', crash: 'Fortitude save or staggered for 1 round.' },
     deep: { label: 'Full immersion', crash: 'Will save or stunned for 1 round and fatigued.' },
   },
   nodeDc(node, { encounter, session }) {
-    if (node.customDc != null) return node.customDc + securityBonus(node, encounter, session);
+    if (node.customDc != null) return wardDc(node, session, node.customDc + securityBonus(node, encounter, session));
     const t = tierDef(starfinder1e, node.tier);
     let dc = t.dc;
     if (node.type === 'firewall') dc += getSetting<number>(starfinder1e, encounter, 'firewallBonus');
     if (node.type === 'root') dc += t.rootThreshold;
-    return dc + securityBonus(node, encounter, session);
+    return wardDc(node, session, dc + securityBonus(node, encounter, session));
   },
   resolveCheck(check: CheckInput, dc: number) {
     const margin = check.total - dc;

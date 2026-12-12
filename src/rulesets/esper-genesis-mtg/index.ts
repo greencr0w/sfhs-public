@@ -1,3 +1,4 @@
+import { wardDc } from '../../engine/arcana';
 import type { Ruleset, TierDef } from '../../engine/ruleset';
 import { getSetting, tierDef } from '../../engine/ruleset';
 import { daemonActive } from '../../engine/session';
@@ -46,12 +47,12 @@ export const esperGenesisMtg: Ruleset = {
   }),
   shockgridDice: (tier) => Math.max(1, 2 * tier),
   nodeDc(node, { encounter, session }) {
-    if (node.customDc != null) return node.customDc + securityBonus(node, encounter, session);
+    if (node.customDc != null) return wardDc(node, session, node.customDc + securityBonus(node, encounter, session));
     const t = tierDef(esperGenesisMtg, node.tier);
     let dc = t.dc;
     if (node.type === 'firewall') dc += getSetting<number>(esperGenesisMtg, encounter, 'firewallBonus');
     if (node.type === 'root') dc += t.rootThreshold;
-    return dc + securityBonus(node, encounter, session);
+    return wardDc(node, session, dc + securityBonus(node, encounter, session));
   },
   modifiers: (enc) => esperGenesis.modifiers(enc),
 };

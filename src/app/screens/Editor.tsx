@@ -41,6 +41,7 @@ export function Editor({ encounter, ruleset }: { encounter: Encounter; ruleset: 
         tags: [
           ...(n.membersOnly ? ['MEMBERS'] : []),
           ...(n.password ? ['PW'] : []),
+          ...(n.ward ? [n.ward.kind === 'glyph' ? 'TRIGGER' : n.ward.kind.toUpperCase()] : []),
           ...(isCountermeasure(n.type) && !n.armed ? ['OFF'] : []),
         ],
       })),

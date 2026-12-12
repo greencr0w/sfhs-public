@@ -668,3 +668,14 @@ audio.file-media { width: 100%; }
 .puzzle__bars span { width: 1.6em; height: 6px; background: var(--green-faint); border: 1px solid var(--line); }
 .puzzle__bars span.is-on { background: var(--amber); border-color: var(--amber); box-shadow: 0 0 4px rgba(255, 176, 0, 0.5); }
 @media (prefers-reduced-motion: no-preference) { .puzzle__needle { transition: transform 0.15s; } }
+
+/* Techno-arcana wards (arcana.ts): seals, triggers and illusions. */
+.chip--arcane { color: var(--violet); border-color: #5a3a80; font-size: 0.72rem; }
+.ward__line { margin: 0.3rem 0; color: var(--text, inherit); }
+.ward__line--live { text-shadow: 0 0 6px rgba(180, 107, 255, 0.45); }
+.ward__gm { border-left: 2px solid #5a3a80; padding-left: 0.5rem; margin: 0.3rem 0; }
+.lockcraft { border-top: 1px solid #5a3a80; padding-top: 0.3rem; margin-top: 0.4rem; }
+.lockcraft details { margin: 0.15rem 0; }
+.lockcraft summary { cursor: pointer; font-family: var(--mono); font-size: 0.85rem; color: var(--violet); letter-spacing: 0.04em; }
+.lockcraft__title { margin: 0.4rem 0 0.1rem; font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--violet); }
+.ward-edit legend { color: var(--violet); }

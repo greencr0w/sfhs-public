@@ -50,7 +50,7 @@ export function ambientPick(level: Exclude<GlitchLevel, 'off'>, rnd = Math.rando
 /** The strongest glitch a batch of new log events deserves, if any. */
 export function glitchFor(events: string[]): { kind: GlitchKind; strength: GlitchStrength } | null {
   if (events.some((e) => e === 'cpZero' || e.startsWith('diveCrash'))) return { kind: 'static', strength: 3 };
-  if (events.some((e) => e === 'threatHit' || e === 'cm-damage' || e === 'shockgrid' || e === 'feedback' || e === 'puzzle-backlash')) return { kind: 'glitch', strength: 3 };
+  if (events.some((e) => e === 'threatHit' || e === 'cm-damage' || e === 'shockgrid' || e === 'feedback' || e === 'puzzle-backlash' || e === 'glyph')) return { kind: 'glitch', strength: 3 };
   if (events.some((e) => e === 'purgeExecuted' || e === 'traceLocated' || e === 'traceLockout' || e === 'lockout')) return { kind: 'static', strength: 2 };
   if (events.some((e) => (e.startsWith('alarm') && e !== 'alarmSilent') || e === 'traceStart' || e === 'threatHostile' || e === 'purgeWarning'))
     return { kind: 'glitch', strength: 2 };
