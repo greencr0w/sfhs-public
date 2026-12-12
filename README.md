@@ -241,8 +241,6 @@ Server settings (environment variables): `PORT` (8080), `DATA_DIR` (`./data`, `/
 
 Beta: stages 1 to 5 of the build plan are done, plus objectives, heat and the sweep, techno-arcana, table extras and preset accounts.
 
-**Waiting to merge:** [PR #14](https://github.com/greencr0w/sfhs-public/pull/14) hides DCs inside player log lines when DCs are hidden, adds a crash screen that keeps the rest of the app usable, feature tags on templates, a red frame that closes in during a trace and code rain on victory. Those are not in the image yet.
-
 Still open: proof of the original CC BY-SA notice (the creator has been asked), stand-in icons for Investigation, Fake Shell and Threat, and playtesting the homebrew numbers.
 
 ## Credits and licence
