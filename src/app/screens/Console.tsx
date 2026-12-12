@@ -16,6 +16,7 @@ import { WardPanel } from '../components/WardPanel';
 import { NO_BLACK_HAT, arcanaOf } from '../../engine';
 import type { WardActions } from '../components/WardPanel';
 import { glitchFor, trigger } from '../fx';
+import { ObjectivesPanel, PressureAlerts, VictoryBanner } from '../components/Objectives';
 import type { Prefs } from '../storage';
 
 const ABILITY: Record<string, string> = { Str: 'Strength', Dex: 'Dexterity', Con: 'Constitution', Int: 'Intelligence', Wis: 'Wisdom', Cha: 'Charisma' };
@@ -97,7 +98,7 @@ export function Console({
   }, []);
 
   // Redraw real-time clocks.
-  const running = [view.trace, view.purge].some((c) => c && c.unit === 'seconds' && !c.paused);
+  const running = [view.trace, view.purge, view.sweep].some((c) => c && c.unit === 'seconds' && !c.paused);
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => setNow(Date.now()), 500);
@@ -122,6 +123,8 @@ export function Console({
     if (n.gm && isCountermeasure(n.type) && (n.gm.disarmed || !n.gm.armed)) tags.push('OFF');
     if (n.gm?.membersOnly) tags.push('MEMBERS');
     if (n.ward && !n.ward.ended) tags.push(n.ward.suppressed ? 'WARD QUIET' : n.ward.kind === 'glyph' ? 'TRIGGER' : n.ward.kind ? n.ward.kind.toUpperCase() : 'AURA');
+    const goal = view.objectives.find((o) => o.nodeId === n.id);
+    if (goal) tags.push(goal.done ? 'GOAL DONE' : 'GOAL');
     return {
       id: n.id,
       type: n.type,
@@ -161,6 +164,8 @@ export function Console({
         <span className={`chip ${view.failures >= view.failureThreshold ? 'chip--danger' : ''}`}>
           Failures {view.failures}/{view.failureThreshold}
         </span>
+        {view.complete && <span className="chip chip--good chip--win">OBJECTIVE COMPLETE</span>}
+        {view.alert && !view.complete && <span className="chip chip--danger">ALERT</span>}
         {view.root && <span className="chip chip--good">ROOT</span>}
         {view.dynamic && <span className="chip" title="Dynamic Hacking: the lead makes checks, supports assist">DYNAMIC</span>}
         {view.dynamic && view.assist > 0 && <span className="chip chip--good">ASSIST DC −{view.assist}</span>}
@@ -205,7 +210,25 @@ export function Console({
         {toolbarExtra}
       </div>
 
+      <VictoryBanner view={view} />
       <Alerts
+        extra={
+          <PressureAlerts
+            view={view}
+            gm={gm}
+            now={now}
+            ruleset={ruleset}
+            canDistract
+            jackOutAs={canAct && hacker?.status === 'connected' ? hacker.name : undefined}
+            act={{
+              jackOut: () => act({ type: 'disconnect' }),
+              distract: (c, by) => dispatch({ type: 'distract', check: { ...c, actor: actorId }, ...(by ? { by } : {}) }),
+              heat: (n) => act({ type: 'gmHeat', heat: n }),
+              alert: (on) => act({ type: 'gmAlert', on }),
+              pauseSweep: (paused) => act({ type: 'pause', which: 'sweep', paused }),
+            }}
+          />
+        }
         view={view}
         gm={gm}
         now={now}
@@ -241,6 +264,12 @@ export function Console({
         <aside className="side">
           <div className="inspector">
             {coach?.(view, selected)}
+            <ObjectivesPanel
+              view={view}
+              gm={gm}
+              onTick={(id, done) => act({ type: 'gmObjective', id, done })}
+              onComplete={(complete) => act({ type: 'gmComplete', complete })}
+            />
             {!ctl.fixedActor && view.hackers.length > 1 && (
               <label className="field field--inline">
                 Acting as
@@ -376,6 +405,7 @@ interface AlertActions {
 }
 
 function Alerts({
+  extra,
   view,
   gm,
   now,
@@ -387,6 +417,7 @@ function Alerts({
   act,
   canAct,
 }: {
+  extra?: React.ReactNode;
   view: View;
   gm: boolean;
   canAct: boolean;
@@ -401,10 +432,12 @@ function Alerts({
   const [copyIds, setCopyIds] = useState<string[]>([]);
   const copyable = view.nodes.filter((n) => n.type === 'data' && n.unlocked && !n.erased && n.content !== undefined && !view.copied.some((c) => c.id === n.id));
   const turnUsed = !gm && view.oneCheckPerRound && view.timeMode === 'rounds' && hacker?.lastCheck?.round === view.round;
-  const any = view.lockout || view.trace || view.purge || hostile.length || hacker?.feedback || (hacker && hacker.status !== 'connected') || turnUsed;
+  const pressure = view.complete || view.awaitingJackOut || view.heat || view.sweep || view.alert;
+  const any = pressure || view.lockout || view.trace || view.purge || hostile.length || hacker?.feedback || (hacker && hacker.status !== 'connected') || turnUsed;
   if (!any) return null;
   return (
     <div className="alerts">
+      {extra}
       {turnUsed && (
         <div className="alert alert--warn" role="status">
           <strong>CHECK USED</strong> {hacker!.name} has made their check this round. Wait for the GM to start the next round.

@@ -288,6 +288,8 @@ pre.file {
 .prose p { line-height: 1.55; }
 .list { list-style: none; padding: 0; margin: 0.5rem 0; }
 .list li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.list li:has(> .inline-form) { flex-wrap: wrap; }
+.list li > .inline-form { flex-basis: 100%; }
 .list--cards li {
   padding: 0.75rem 0.9rem; border: 1px solid var(--line); margin-bottom: 0.6rem;
   background-color: rgba(4, 21, 11, 0.7); transition: border-color 0.15s, box-shadow 0.15s;
@@ -536,6 +538,7 @@ details:not(.panel) > summary:hover { color: var(--green); }
 /* Online play */
 .library.narrow { max-width: 40rem; }
 .library.narrow form { display: grid; gap: 0.5rem; margin: 0.75rem 0; }
+.library.narrow form.pw-form { display: flex; margin: 0.4rem 0; }
 .library.narrow table { width: 100%; border-collapse: collapse; }
 .library.narrow td, .library.narrow th { text-align: left; padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--line); }
 .library.narrow th { font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--green-dim); }
@@ -679,3 +682,51 @@ audio.file-media { width: 100%; }
 .lockcraft summary { cursor: pointer; font-family: var(--mono); font-size: 0.85rem; color: var(--violet); letter-spacing: 0.04em; }
 .lockcraft__title { margin: 0.4rem 0 0.1rem; font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--violet); }
 .ward-edit legend { color: var(--violet); }
+/* ---- Objectives, payload and the victory banner ---- */
+.objectives { border: 1px solid var(--line-2); padding: 0.5rem 0.7rem; margin-bottom: 0.6rem; background: var(--panel-2); }
+.objectives--complete { border-color: var(--green); box-shadow: 0 0 14px rgba(57, 255, 122, 0.25), inset 0 0 20px rgba(57, 255, 122, 0.08); }
+.objectives__title { margin: 0 0 0.35rem; display: flex; justify-content: space-between; align-items: baseline; font-family: var(--display); font-size: 0.8rem; letter-spacing: 0.14em; text-transform: uppercase; }
+.objectives__count { font-family: var(--plain); font-size: 0.75rem; color: var(--green-dim); letter-spacing: 0.08em; }
+.objectives--complete .objectives__count { color: var(--green-hi); text-shadow: var(--glow); }
+.objectives__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.objectives__list li { font-family: var(--mono); font-size: 1.15rem; line-height: 1.15; color: var(--green-dim); }
+.objectives__list li.is-done { color: var(--green-hi); text-shadow: var(--glow); }
+.objectives__list li .check { font-family: var(--mono); font-size: 1.1rem; }
+.objectives__box { color: var(--green); }
+.objectives__exfil { margin: 0.4rem 0 0; color: var(--amber); }
+.payload { margin-top: 0.5rem; padding: 0.5rem 0.6rem; border: 1px dashed var(--line-2); background: #010a05; }
+.payload.is-open { border: 1px solid var(--green); animation: payload-in 0.8s ease-out both; }
+.payload.is-gm { opacity: 0.65; }
+.payload__title { margin: 0 0 0.25rem; font-family: var(--display); font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cyan); }
+@keyframes payload-in { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: none; } }
+.alert--good { --bc: var(--green); color: var(--green-hi); border-color: var(--green); background-color: #021a0b; box-shadow: inset 0 0 24px rgba(57, 255, 122, 0.12); }
+.chip--win { animation: pulse 2.4s ease-in-out 3; }
+.meter { display: inline-block; width: 9rem; height: 0.7rem; border: 1px solid currentColor; background: #050505; position: relative; overflow: hidden; }
+.meter__fill { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 8px); transition: width 0.4s ease-out; }
+.heat--ok { --bc: var(--green-dim); color: var(--green); border-color: var(--line-2); background-color: #010603; box-shadow: none; }
+.heat__num { font-family: var(--mono); font-size: 1.3rem; }
+.victory { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0, 8, 3, 0.55); cursor: pointer; animation: victory-fade 4s ease-in-out both; }
+.victory__box { text-align: center; padding: 1.4rem 2.6rem; border: 2px solid var(--green); background: rgba(1, 14, 6, 0.94); box-shadow: 0 0 40px rgba(57, 255, 122, 0.35), inset 0 0 40px rgba(57, 255, 122, 0.12); clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.victory__kicker { margin: 0; font-family: var(--plain); font-size: 0.85rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--green-dim); }
+.victory__title { margin: 0.2rem 0; font-family: var(--display); font-weight: 700; font-size: clamp(1.6rem, 5vw, 3.2rem); letter-spacing: 0.18em; color: var(--green-hi); text-shadow: 0 0 12px rgba(57, 255, 122, 0.8); animation: victory-type 0.9s steps(18) both; overflow: hidden; white-space: nowrap; }
+.victory__sub { margin: 0; font-family: var(--mono); font-size: 1.3rem; color: var(--green); }
+@keyframes victory-fade { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes victory-type { from { max-width: 0; } to { max-width: 100%; } }
+body.reduce-motion .victory { opacity: 1; }
+.objective-edit { border-left: 2px solid var(--line-2); padding-left: 0.6rem; margin: 0.4rem 0 0.6rem; }
+.rewards { margin: 0.25rem 0 0.4rem 1.6rem; display: flex; flex-direction: column; gap: 0.35rem; font-family: var(--plain); font-size: 0.9rem; }
+.rewards.is-open .reward { animation: payload-in 0.8s ease-out both; }
+.rewards.is-gm { opacity: 0.55; }
+.reward { border-left: 2px solid var(--green); padding: 0.15rem 0 0.15rem 0.5rem; color: var(--green); text-shadow: none; }
+.reward--loot { border-color: var(--amber); }
+.reward--lore { border-color: var(--violet); }
+.reward--intel { border-color: var(--cyan); }
+.reward__title { margin: 0 0 0.15rem; color: var(--green-hi); }
+.reward__kind { font-family: var(--display); font-size: 0.65rem; letter-spacing: 0.14em; text-transform: uppercase; }
+.reward--loot .reward__kind { color: var(--amber); }
+.reward--lore .reward__kind { color: var(--violet); }
+.reward--intel .reward__kind { color: var(--cyan); }
+.victory-goal { border: 1px solid var(--line); padding: 0.5rem 0.7rem; margin: 0.8rem 0; }
+.victory-goal.is-on { border-color: var(--green); box-shadow: 0 0 10px rgba(57, 255, 122, 0.2); }
+.reward-edit { border-left: 2px solid var(--line-2); padding-left: 0.5rem; margin: 0.4rem 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.reward-edit .field--inline input { flex: 1; min-width: 0; }

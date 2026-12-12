@@ -39,6 +39,7 @@ export function Editor({ encounter, ruleset }: { encounter: Encounter; ruleset: 
         icon: iconFor(n, (id) => ruleset.skills.find((s) => s.id === id)?.icon ?? ruleset.tools.find((t) => t.id === id)?.icon),
         tone: isCountermeasure(n.type) ? ('countermeasure' as const) : undefined,
         tags: [
+          ...(encounter.objectives?.some((o) => o.nodeId === n.id) ? ['GOAL'] : []),
           ...(n.membersOnly ? ['MEMBERS'] : []),
           ...(n.password ? ['PW'] : []),
           ...(n.ward ? [n.ward.kind === 'glyph' ? 'TRIGGER' : n.ward.kind.toUpperCase()] : []),
@@ -146,6 +147,7 @@ export function Editor({ encounter, ruleset }: { encounter: Encounter; ruleset: 
               encounter={encounter}
               ruleset={ruleset}
               onChange={(patch) => apply((e) => updateNode(e, node.id, patch))}
+              onEncounterChange={(patch) => apply((e) => ({ ...e, ...patch, updatedAt: new Date().toISOString() }))}
               onDelete={() => {
                 apply((e) => deleteNode(e, node.id));
                 setSelected(null);

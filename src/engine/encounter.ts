@@ -180,6 +180,9 @@ export function deleteNode(enc: Encounter, id: string): Encounter {
   if (!node) return enc;
   if (node.type === 'entry') throw new Error('Entry cannot be deleted');
   const entryId = entryNode(enc).id;
+  // Objectives aimed at the deleted node go with it.
+  const objectives = enc.objectives?.filter((o) => o.nodeId !== id);
+  if (objectives && objectives.length !== enc.objectives!.length) enc = { ...enc, objectives };
   return touch(
     enc,
     enc.nodes

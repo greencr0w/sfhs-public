@@ -58,6 +58,7 @@ describe('online play server', () => {
   let code = '';
   const { enc, ids } = sampleNetwork();
   enc.nodes.find((n) => n.id === ids.dir)!.password = 'swordfish';
+  enc.sweepRounds = 3;
 
   it('sets up the first admin, then refuses a second setup', async () => {
     expect((await call('/api/status')).data.setupNeeded).toBe(true);
@@ -127,6 +128,10 @@ describe('online play server', () => {
     // Spectator tries to act and to run room commands.
     a.send({ t: 'act', action: { type: 'gmUnlock', nodeId: ids.dir, unlocked: true }, id: 1 });
     expect((await a.next((m) => m.t === 'error')).message).toMatch(/Spectators/);
+    // ...but a spectator may distract the sysadmin, under their own name whatever they claim.
+    a.send({ t: 'act', action: { type: 'distract', check: { total: 30, mode: 'normal', request: false }, by: 'The GM' } });
+    const distracted = await b.next((m) => m.t === 'state' && m.view.log.some((l: Msg) => l.event?.startsWith('distract')));
+    expect(distracted.view.log.at(-1).text).toMatch(/^p1 /);
     a.send({ t: 'room', cmd: { type: 'assign', userId: as.you.userId, hackerId: 'new' }, id: 2 });
     expect((await a.next((m) => m.t === 'error')).message).toMatch(/Only the GM/);
 

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { getSetting, isCountermeasure, NODE_CATEGORY } from '../../engine';
+import { getSetting, isCountermeasure, newId, NODE_CATEGORY, objectiveLabel } from '../../engine';
 import { api } from '../api';
 import { useAuth } from '../session-store';
-import type { Encounter, NetNode, NodePatch, Ruleset, TrapTrigger } from '../../engine';
+import type { Encounter, NetNode, NodePatch, Objective, ObjectiveKind, Reward, RewardKind, Ruleset, TrapTrigger } from '../../engine';
 import { Icon, iconFor } from '../icons';
 import { TYPE_LABEL } from '../labels';
 import { PuzzleEditor } from './PuzzleEditor';
@@ -88,12 +88,15 @@ export function NodeInspector({
   encounter,
   ruleset,
   onChange,
+  onEncounterChange,
   onDelete,
 }: {
   node: NetNode;
   encounter: Encounter;
   ruleset: Ruleset;
   onChange(patch: NodePatch): void;
+  /** For settings kept on the network, such as this node's victory goal. */
+  onEncounterChange?(patch: Partial<Encounter>): void;
   onDelete(): void;
 }) {
   const isEntry = node.type === 'entry';
@@ -263,6 +266,7 @@ export function NodeInspector({
         <textarea rows={node.type === 'data' || node.type === 'fake-shell' ? 8 : 3} value={node.content} onChange={(e) => onChange({ content: e.target.value })} />
         <span className="hint">Paste https:// links to pictures (.png, .jpg, .gif, .webp), audio (.mp3, .ogg) or video (.mp4, .webm) to show them in the file.</span>
       </label>
+      {!isEntry && onEncounterChange && <VictoryGoal node={node} encounter={encounter} onChange={onEncounterChange} />}
       {!isEntry && (
         <button className="btn btn--danger" onClick={onDelete}>
           Delete node (children move to Entry)
@@ -310,6 +314,8 @@ export function EncounterSettings({
         Players see DCs
       </label>
       <p className="hint">Off is the usual 5e way: players roll without knowing the target. A Diagnose node shows them anyway.</p>
+      <GoalSettings encounter={encounter} onChange={onChange} />
+      <PressureSettings encounter={encounter} onChange={onChange} />
       {ruleset.settings.map((s) => {
         const v = getSetting(ruleset, encounter, s.key);
         const set = (val: number | boolean | string) => onChange({ settings: { ...encounter.settings, [s.key]: val } });
@@ -374,6 +380,233 @@ function ShareTemplate({ encounter }: { encounter: Encounter }) {
         Share "{encounter.name}"
       </button>
       {state && <p className={state.kind === 'error' ? 'banner banner--error' : 'hint'}>{state.text}</p>}
+    </div>
+  );
+}
+
+const OBJECTIVE_KIND_LABEL: Record<ObjectiveKind, string> = {
+  root: 'Gain root access',
+  open: 'Break into a node',
+  control: 'Operate a control',
+  gm: 'Something you tick by hand',
+};
+
+/** What the run is for: objectives, all or any, jacking out, and the payload players get at the end. */
+function GoalSettings({ encounter, onChange }: { encounter: Encounter; onChange(patch: Partial<Encounter>): void }) {
+  const list = encounter.objectives ?? [];
+  const set = (objectives: Objective[]) => onChange({ objectives: objectives.length ? objectives : undefined });
+  const patch = (id: string, p: Partial<Objective>) => set(list.map((o) => (o.id === id ? { ...o, ...p } : o)));
+  const targets = (kind: ObjectiveKind) => encounter.nodes.filter((n) => (kind === 'control' ? n.type === 'control' : n.type !== 'entry'));
+  return (
+    <details className="panel goal-settings" open>
+      <summary>Objectives and payload</summary>
+      <p className="hint">
+        What the hackers came to do. When it's done, everyone sees OBJECTIVE COMPLETE and the payload. With no objectives, gaining root access
+        is the goal.
+      </p>
+      {list.map((o, i) => (
+        <div key={o.id} className="objective-edit">
+          <label className="field">
+            Objective {i + 1}
+            <select
+              value={o.kind}
+              onChange={(e) => {
+                const kind = e.target.value as ObjectiveKind;
+                const needsNode = kind === 'open' || kind === 'control';
+                const keep = o.nodeId && targets(kind).some((n) => n.id === o.nodeId);
+                patch(o.id, { kind, nodeId: needsNode ? (keep ? o.nodeId : targets(kind)[0]?.id) : undefined });
+              }}
+            >
+              {(Object.keys(OBJECTIVE_KIND_LABEL) as ObjectiveKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {OBJECTIVE_KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {(o.kind === 'open' || o.kind === 'control') && (
+            <label className="field">
+              Node
+              <select value={o.nodeId ?? ''} onChange={(e) => patch(o.id, { nodeId: e.target.value || undefined })}>
+                {!o.nodeId && <option value="">Pick a node</option>}
+                {targets(o.kind).map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.name}
+                  </option>
+                ))}
+              </select>
+              {o.kind === 'control' && targets('control').length === 0 && <span className="hint">Add a Control node first.</span>}
+            </label>
+          )}
+          <label className="field">
+            What players read <span className="hint">(optional)</span>
+            <input
+              value={o.label ?? ''}
+              placeholder={o.kind === 'gm' ? 'Plant the worm, get the guard to log off...' : objectiveLabel(encounter, o)}
+              maxLength={200}
+              onChange={(e) => patch(o.id, { label: e.target.value || undefined })}
+            />
+          </label>
+          <RewardsEditor rewards={o.rewards ?? []} onChange={(rewards) => patch(o.id, { rewards: rewards.length ? rewards : undefined })} />
+          <div className="btn-row">
+            <label className="check">
+              <input type="checkbox" checked={!!o.hidden} onChange={(e) => patch(o.id, { hidden: e.target.checked || undefined })} />
+              Hidden from players until done
+            </label>
+            <button className="btn btn--danger" onClick={() => set(list.filter((x) => x.id !== o.id))}>
+              Remove
+            </button>
+          </div>
+        </div>
+      ))}
+      <button className="btn" onClick={() => set([...list, { id: newId('o'), kind: list.length ? 'open' : 'root', ...(list.length ? { nodeId: targets('open')[0]?.id } : {}) }])}>
+        Add objective
+      </button>
+      {list.length > 1 && (
+        <label className="field">
+          Players need
+          <select value={encounter.objectiveMode ?? 'all'} onChange={(e) => onChange({ objectiveMode: e.target.value === 'any' ? 'any' : undefined })}>
+            <option value="all">All of them</option>
+            <option value="any">Any one of them</option>
+          </select>
+        </label>
+      )}
+      <label className="check">
+        <input type="checkbox" checked={!!encounter.requireJackOut} onChange={(e) => onChange({ requireJackOut: e.target.checked || undefined })} />
+        They must jack out to finish
+      </label>
+      <p className="hint">The run only counts once every hacker has disconnected, so a trace can still catch them on the way out.</p>
+      <label className="field">
+        Payload <span className="hint">(optional; players see it when the run is complete: the data, the door opening, a message from the client)</span>
+        <textarea rows={3} value={encounter.payload ?? ''} onChange={(e) => onChange({ payload: e.target.value || undefined })} />
+      </label>
+    </details>
+  );
+}
+
+/** Heat and the sysadmin sweep: pressure that builds before the hard failure count runs out. */
+function PressureSettings({ encounter, onChange }: { encounter: Encounter; onChange(patch: Partial<Encounter>): void }) {
+  const num = (v: string, max: number) => {
+    const n = Math.floor(Number(v));
+    return Number.isFinite(n) && n > 0 ? Math.min(max, n) : undefined;
+  };
+  return (
+    <details className="panel" open={!!(encounter.heatLimit || encounter.sweepRounds)}>
+      <summary>Heat and sysadmin sweep</summary>
+      <label className="field">
+        Heat limit <span className="hint">(0 = off)</span>
+        <input type="number" min={0} max={99} value={encounter.heatLimit ?? 0} onChange={(e) => onChange({ heatLimit: num(e.target.value, 99) })} />
+        <span className="hint">
+          Each failed check adds 1 heat (2 if it misses by 5 or more, or for a bad route or a tripped IDS puzzle). At the limit the network goes
+          on alert: every armed alarm and trace goes off. 6 is a good start.
+        </span>
+      </label>
+      <label className="field">
+        Sysadmin sweep in rounds <span className="hint">(0 = off)</span>
+        <input type="number" min={0} max={99} value={encounter.sweepRounds ?? 0} onChange={(e) => onChange({ sweepRounds: num(e.target.value, 99) })} />
+        <span className="hint">
+          Counts down from the start of the run. When it runs out, the admin finds the intrusion and the network goes on alert. Anyone in the
+          party can distract the admin (Deception or Persuasion) to buy 2 rounds.
+        </span>
+      </label>
+      {!!encounter.sweepRounds && (
+        <label className="field">
+          DC to distract the admin
+          <input type="number" min={1} max={40} value={encounter.sweepDc ?? 12} onChange={(e) => onChange({ sweepDc: num(e.target.value, 40) })} />
+          <span className="hint">Goes up by 1 after each successful distraction.</span>
+        </label>
+      )}
+    </details>
+  );
+}
+
+export const REWARD_LABEL: Record<RewardKind, string> = { loot: 'Loot', lore: 'Lore', intel: 'Intel', note: 'Note' };
+const REWARD_HINT: Record<RewardKind, string> = {
+  loot: 'Credits, gear, a keycard, a ship code...',
+  lore: 'The history, the secret, the truth behind the job...',
+  intel: 'Names, codes, guard rotations, where to go next...',
+  note: 'Anything else players should read.',
+};
+
+/** Loot, lore and other entries revealed when a goal is done. */
+function RewardsEditor({ rewards, onChange }: { rewards: Reward[]; onChange(rewards: Reward[]): void }) {
+  const patch = (i: number, p: Partial<Reward>) => onChange(rewards.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  return (
+    <div className="rewards-edit">
+      {rewards.map((r, i) => (
+        <div key={i} className="reward-edit">
+          <div className="field field--inline">
+            <select aria-label="Kind of entry" value={r.kind} onChange={(e) => patch(i, { kind: e.target.value as RewardKind })}>
+              {(Object.keys(REWARD_LABEL) as RewardKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {REWARD_LABEL[k]}
+                </option>
+              ))}
+            </select>
+            <input aria-label="Title" placeholder="Title (optional)" value={r.title ?? ''} maxLength={120} onChange={(e) => patch(i, { title: e.target.value || undefined })} />
+            <button className="btn btn--danger" onClick={() => onChange(rewards.filter((_, j) => j !== i))} aria-label="Remove entry">
+              ×
+            </button>
+          </div>
+          <textarea rows={3} aria-label={`${REWARD_LABEL[r.kind]} text`} placeholder={REWARD_HINT[r.kind]} value={r.text} onChange={(e) => patch(i, { text: e.target.value })} />
+        </div>
+      ))}
+      <div className="btn-row">
+        {(Object.keys(REWARD_LABEL) as RewardKind[]).map((k) => (
+          <button key={k} className="btn" onClick={() => onChange([...rewards, { kind: k, text: '' }])}>
+            + {REWARD_LABEL[k]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** "This node is a victory goal": a tick box on the node, with what players get when it's done. */
+function VictoryGoal({ node, encounter, onChange }: { node: NetNode; encounter: Encounter; onChange(patch: Partial<Encounter>): void }) {
+  const list = encounter.objectives ?? [];
+  const goal = list.find((o) => o.nodeId === node.id);
+  const set = (objectives: Objective[]) => onChange({ objectives: objectives.length ? objectives : undefined });
+  const patch = (p: Partial<Objective>) => set(list.map((o) => (o.id === goal!.id ? { ...o, ...p } : o)));
+  const isControl = node.type === 'control';
+  return (
+    <div className={`panel victory-goal ${goal ? 'is-on' : ''}`}>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!goal}
+          onChange={(e) =>
+            set(e.target.checked ? [...list, { id: newId('o'), kind: isControl ? 'control' : 'open', nodeId: node.id }] : list.filter((o) => o.nodeId !== node.id))
+          }
+        />
+        <strong>Victory goal</strong>
+      </label>
+      {!goal ? (
+        <p className="hint">Tick to make this node something the hackers came for. When every goal is done, the run is complete.</p>
+      ) : (
+        <>
+          {isControl && (
+            <label className="field">
+              Done when players
+              <select value={goal.kind} onChange={(e) => patch({ kind: e.target.value as ObjectiveKind })}>
+                <option value="control">operate it</option>
+                <option value="open">break into it</option>
+              </select>
+            </label>
+          )}
+          <label className="field">
+            What players read <span className="hint">(optional)</span>
+            <input value={goal.label ?? ''} placeholder={objectiveLabel(encounter, goal)} maxLength={200} onChange={(e) => patch({ label: e.target.value || undefined })} />
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={!!goal.hidden} onChange={(e) => patch({ hidden: e.target.checked || undefined })} />
+            Hidden from players until done
+          </label>
+          <p className="hint">Revealed to players when this goal is done:</p>
+          <RewardsEditor rewards={goal.rewards ?? []} onChange={(rewards) => patch({ rewards: rewards.length ? rewards : undefined })} />
+          <p className="hint">All goals, all-or-any and the final payload are in Network settings (click empty space on the map).</p>
+        </>
+      )}
     </div>
   );
 }

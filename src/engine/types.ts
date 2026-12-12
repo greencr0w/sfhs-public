@@ -164,6 +164,47 @@ export interface Encounter {
   description?: string;
   /** Show the step-by-step tutorial on the run screen. */
   tutorial?: boolean;
+  /** What the hackers came to do. None set: gaining root access is the goal. */
+  objectives?: Objective[];
+  /** Whether every objective is needed ('all', the default) or any one ('any'). */
+  objectiveMode?: 'all' | 'any';
+  /** The run only counts once every hacker still connected has jacked out. */
+  requireJackOut?: boolean;
+  /** Shown to players when the goal is met: what they got, what happens next. */
+  payload?: string;
+  /** Heat: failed checks build it up; at this much the network goes on alert. 0 or unset: off. */
+  heatLimit?: number;
+  /** Sysadmin sweep: rounds from the start of the run until the admin checks the network. 0 or unset: off. */
+  sweepRounds?: number;
+  /** DC to distract the admin (Deception or Persuasion). Rises by 1 after each success. */
+  sweepDc?: number;
+}
+
+export type ObjectiveKind = 'root' | 'open' | 'control' | 'gm';
+export const OBJECTIVE_KINDS: ObjectiveKind[] = ['root', 'open', 'control', 'gm'];
+
+/** One goal of the run. */
+export interface Objective {
+  id: string;
+  /** root: gain root access. open: break into a node. control: operate a control node. gm: the GM ticks it. */
+  kind: ObjectiveKind;
+  nodeId?: string;
+  /** What players read. Empty: made from the kind and the node's name. */
+  label?: string;
+  /** Players see "???" until it is done. */
+  hidden?: boolean;
+  /** What players get when this goal is done: loot, a lore dump, intel... */
+  rewards?: Reward[];
+}
+
+export type RewardKind = 'loot' | 'lore' | 'intel' | 'note';
+export const REWARD_KINDS: RewardKind[] = ['loot', 'lore', 'intel', 'note'];
+
+/** One thing revealed when an objective is done. */
+export interface Reward {
+  kind: RewardKind;
+  title?: string;
+  text: string;
 }
 
 export type RollMode = 'normal' | 'advantage' | 'disadvantage';
@@ -216,6 +257,8 @@ export interface NodeState {
   puzzleTries?: number;
   /** The ward on this node, as players have dealt with it so far. */
   ward?: WardState;
+  /** Control: operated at least once. */
+  used?: boolean;
 }
 
 export type ConnectionType = 'basic' | 'shallow' | 'deep';
@@ -309,4 +352,26 @@ export interface Session {
   nextLogId: number;
   /** Dynamic Hacking: DC reduction waiting for the lead's next check, from support hackers. */
   assist?: number;
+  /** Objective ids done so far (they stay done even if a node is locked again). */
+  objectivesDone?: string[];
+  /** Set once the goal is met (and, if required, everyone has jacked out). */
+  complete?: { at: string; round: number } | null;
+  /** The GM took the completion back: objectives still tick, but only the GM can complete the run again. */
+  reopened?: boolean;
+  /** Heat built up by failed checks. */
+  heat?: number;
+  /** The network is on alert (heat limit reached or the sweep came round). */
+  alert?: { at: string; cause: 'heat' | 'sweep' | 'gm' } | null;
+  /** Sysadmin sweep countdown. */
+  sweep?: SweepState | null;
+}
+
+/** The sysadmin's sweep: counts down from the start of the run; distractions buy time. */
+export interface SweepState {
+  unit: TimeMode;
+  remaining: number;
+  endsAt: number | null;
+  paused: boolean;
+  /** Successful distractions so far (each makes the next one 1 harder). */
+  distractions: number;
 }

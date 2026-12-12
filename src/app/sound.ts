@@ -24,7 +24,8 @@ export type Cue =
   | 'click'
   | 'static'
   | 'staticHeavy'
-  | 'glitch';
+  | 'glitch'
+  | 'victory';
 
 export const CUES: Cue[] = [
   'success',
@@ -46,6 +47,7 @@ export const CUES: Cue[] = [
   'static',
   'staticHeavy',
   'glitch',
+  'victory',
 ];
 
 let ctx: AudioContext | null = null;
@@ -233,10 +235,16 @@ export function play(cue: Cue) {
       // Data corruption: fast random blips.
       for (let i = 0; i < 6; i++) tone(a, 200 + Math.random() * 2400, i * 0.025, 0.025, 'square', 0.05);
       break;
+    case 'victory':
+      // Run complete: a rising arpeggio that lands on a held chord, with a soft modem flourish.
+      [392, 523, 659, 784].forEach((f, i) => tone(a, f, i * 0.11, 0.14, 'square', 0.1));
+      [523, 659, 784, 1047].forEach((f) => tone(a, f, 0.5, 0.9, 'triangle', 0.07));
+      [2100, 2400, 1800].forEach((f, i) => tone(a, f, 1.0 + i * 0.05, 0.05, 'square', 0.03));
+      break;
   }
 }
 
-const PRIORITY: Cue[] = ['crash', 'alarm', 'klaxon', 'root', 'hit', 'zap', 'denied', 'failure', 'success', 'boot', 'ping', 'tick', 'found', 'keys'];
+const PRIORITY: Cue[] = ['victory', 'crash', 'alarm', 'klaxon', 'root', 'hit', 'zap', 'denied', 'failure', 'success', 'boot', 'ping', 'tick', 'found', 'keys'];
 
 /** Plays the most important sound among new log events; a plain log line gets soft keystrokes. */
 export function playFor(events: string[], opts: { keys?: boolean } = {}) {
@@ -247,6 +255,12 @@ export function playFor(events: string[], opts: { keys?: boolean } = {}) {
 
 /** Which sound a log event makes, if any. */
 export function cueFor(event: string): Cue | null {
+  if (event === 'objective-complete') return 'victory';
+  if (event === 'objective-done' || event === 'objective-exfil') return 'root';
+  if (event === 'network-alert') return 'klaxon';
+  if (event === 'heat-high' || event === 'sweep-near') return 'ping';
+  if (event === 'distract-success') return 'success';
+  if (event === 'distract-slip') return 'failure';
   if (event === 'passwordBad' || event === 'puzzle-wrong') return 'denied';
   if (event === 'puzzle-backlash' || event === 'glyph') return 'zap';
   if (event === 'glyph-alarm') return 'alarm';
