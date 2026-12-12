@@ -13,6 +13,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#features">Features</a> ·
+  <a href="#docker-image">Docker image</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#game-systems">Game systems</a> ·
   <a href="deploy/README.md">Self-hosting</a> ·
@@ -30,9 +31,11 @@ The GM builds a computer network out of nodes; the players hack their way throug
 | | |
 | --- | --- |
 | 🗺️ **Network editor** | Drag-and-link node maps with every node type, countermeasure and special from the original simulator, plus templates and a tutorial. |
-| 🧊 **ICE puzzles** | Eight minigames: port knock, cipher rotors, passphrase, packet routing, firewall rules, signal sweep, packet crafting and IDS thresholds. |
+| 🧊 **ICE puzzles** | Ten minigames: port knock, cipher rotors, passphrase, packet routing, firewall rules, signal sweep, packet crafting, IDS thresholds, a code matrix and a signal trace. |
 | 🎯 **Objectives** | Mark any node as a victory goal with loot, lore or intel. Players get a checklist and a full-screen OBJECTIVE COMPLETE. |
 | 🔥 **Heat and sweep** | Failed checks build heat and a sysadmin sweep counts down. Either one puts the whole network on alert. |
+| 🃏 **Table extras** | Heist planning before the run, a complications deck, a timing bar, edge puzzles that earn advantage, and a rival hacker racing the party. |
+| 🔮 **Techno-arcana** | Esper wards on any node: seals, triggers that go off on opening, illusions, and the checks and powers that find and break them. |
 | 🕶️ **Player view with no secrets** | Players only ever receive the filtered view: no passwords, puzzle answers, hidden nodes or GM-only log lines. |
 | 🌐 **Online play** | Rooms with a six-letter code, roles enforced by the server, secret rolls and accounts by invite link. |
 | 📟 **Atmosphere** | Circuit-trace links, a live SYSLOG, CRT, static and glitch effects and Web Audio sound cues. All optional. |
@@ -43,12 +46,17 @@ The GM builds a computer network out of nodes; the players hack their way throug
 - **Network editor.** Drag-and-link node map with grid snap. Entry, Directory, Firewall and Root nodes; Data files and Controls (doors, cameras, turrets, robots, ships); Security Daemons; skill and tool checks; Reveal, Diagnose and Search specials. Passwords, concealed and members-only nodes.
 - **Countermeasures.** Silent or loud Alarms, Feedback, Shockgrid, Lockout, Purge Protocol, Trace (in rounds or real seconds), Fake Shell decoys and hostile Threat programs with integrity and damage by tier. Choose what each one guards and when it fires.
 - **Run screen.** See everything, including decoys and real file text. Next round, open or lock, reveal or hide, fire or switch off countermeasures, grant root, restore wiped data, manage hackers' Int, proficiency and CP, undo and reset.
-- **Puzzles (ICE minigames).** Put a port knock, cipher rotors, a passphrase, packet routing, firewall rules, a signal sweep, packet crafting or IDS thresholds on any node. The puzzle can be needed as well as the check, instead of it, or be the only way in with checks earning hints. Answers stay on the GM's side.
+- **Puzzles (ICE minigames).** Put a port knock, cipher rotors, a passphrase, packet routing, firewall rules, a signal sweep, packet crafting, IDS thresholds, a code matrix (pick hex codes from a grid to fill the buffer) or a signal trace (follow a route that reroutes every few seconds) on any node. The puzzle can be needed as well as the check, instead of it, be the only way in with checks earning hints, or give an **edge**: solve it first for advantage on the check, with three tries and no failures for wrong answers. Answers stay on the GM's side.
+- **Table extras** (all GM options, off by default).
+  - **Heist planning:** before the run starts, the crew scouts the target (any fitting skill, a few checks against a DC you set). Intel maps a node, preps an exploit (DC −2), buys a hint or an edge. Sweeps, traces and the clock wait until you press **Start the run**.
+  - **Complications deck:** draw a card every few rounds (or by hand): a shift change, a power flicker, a hot patch, a honeypot ping, a watchdog restart, a lucky break and more. Each one changes heat, a DC, the sweep or the next check.
+  - **Timing bar:** stop the marker in the sweet spot for advantage on a check.
+  - **Rival hacker:** a named rival works through the network a node a round towards its own target; counter-hack to stall them. Try the **Data Heist: Vanta Biotech** template, which uses all of these.
 - **Objectives and a victory signal.** Tick "Victory goal" on any node, with loot, lore or intel entries players get when it is done. Or set what the run is for (root, break into a node, operate a control, or a GM tick), all or any, optionally hidden, optionally "jack out to finish". Players get a checklist, then a full-screen OBJECTIVE COMPLETE and the payload text you wrote.
 - **Heat and the sysadmin sweep.** Failed checks build heat; a sweep counts down from the start of the run. Either one puts the network on alert and sets off every armed alarm and trace. Anyone in the party, spectators included, can distract the sysadmin to buy time.
 - **Techno-arcana.** Esper powers can ward any node: a Magnetic Seal (DC +10), a System Lock (the DC becomes the esper's save DC), Programmed and Sensor Triggers that go off when the node opens, an Illusory Design hiding a node, and a homebrew negation lattice that no hack gets through. Players use Esper Sense, Investigation to find triggers, Lore to identify a ward, a hacker's kit (at disadvantage unless Black Hat is running) to hack it, the password, Lock Breaker, or Unravel Effect at the right rank. Try the **Esper Vault** template. The same wards work in the 5e lockpicking sim as spells; see [docs/arcana.md](docs/arcana.md).
-- **Templates and tutorial.** Start from a ready-made network (Personal Datapad, Corporate Office, Starship Systems, Military Black Site, ICE Gauntlet, Esper Vault, or a showcase that uses every node type). The tutorial coaches a first-time GM through their first hack.
-- **Saving.** Autosave, the last 10 versions, export and import with validation. Signed-in GMs' networks sync to the server, and they can share networks as templates.
+- **Templates and tutorial.** Start from a ready-made network (Personal Datapad, Corporate Office, Starship Systems, Military Black Site, ICE Gauntlet, Esper Vault, Data Heist: Vanta Biotech, or a showcase that uses every node type). The tutorial coaches a first-time GM through their first hack.
+- **Saving.** Autosave, the last 10 versions, export and import with validation. Signed-in GMs' networks sync to the server, and they can share networks as templates. Templates carry feature tags so you can see at a glance what each one uses.
 
 **For the players**
 - **Hacking.** Roll 1d20 or 2d20 with advantage or disadvantage, or type your own total. Situation modifiers (credentials, physical port, Master Hacker, rushing, poor relay and more) adjust the DC or the roll.
@@ -59,11 +67,12 @@ The GM builds a computer network out of nodes; the players hack their way throug
 **Online play**
 - **Rooms with a six-letter code.** The GM presses **Play online**; players choose **Join** and enter the code. Everyone sees changes live.
 - **Roles enforced by the server.** Spectators can watch, hackers can hack, only the GM uses GM controls. The server sends players only the filtered view and checks that hackers aim only at nodes they've found.
+- **Hidden DCs stay hidden.** When the GM hides DCs, any "N vs DC N" is stripped from the players' log too.
 - **Secret rolls** (the server rolls, players see only ACCESS GRANTED or DENIED) and **one check per round** (on by default).
 - **Accounts.** The GM account can be preset in the server settings; otherwise the first person to sign in becomes the admin. The admin can make player accounts with passwords ahead of the game, send invite links, and set or reset passwords.
 
 **Atmosphere**
-- Hacker-console look with circuit-trace links, a live SYSLOG, optional CRT, static and glitch effects, and Web Audio sound cues. All of it can be switched off, and there is a reduce-motion setting.
+- Hacker-console look with circuit-trace links, a live SYSLOG, optional CRT, static and glitch effects, a red frame that closes in while a trace runs, code rain on victory, and Web Audio sound cues. All of it can be switched off, and there is a reduce-motion setting.
 
 ## Screenshots
 
@@ -77,6 +86,16 @@ The GM builds a computer network out of nodes; the players hack their way throug
 | **ICE: firewall rules** | **Network editor** |
 | ![The Perimeter Firewall with a firewall-rules puzzle: three rule slots to set to the right protocols](docs/screenshots/puzzle-firewall.jpg) | ![The editor with the Real Ledger data node selected and its settings in the side panel](docs/screenshots/editor.jpg) |
 
+**Table extras.** The Data Heist template mid-run: a honeypot complication just drawn, and the rival hacker Nyx one node from the vault.
+
+![The GM run screen for Data Heist: Vanta Biotech, with heat at 2 of 7, the complications panel showing Honeypot Ping, and the rival Nyx one node from Project Lazarus Vault](docs/screenshots/extras-rival.jpg)
+
+| Heist planning | ICE: code matrix |
+| --- | --- |
+| ![Planning before the run: the scout-the-target check, intel gathered, and the Lab Gateway prepped to DC 13](docs/screenshots/extras-planning.jpg) | ![The code matrix puzzle: a 5 by 5 grid of hex codes, the buffer and three target sequences](docs/screenshots/puzzle-matrix.jpg) |
+| **Techno-arcana: Esper Sense** | |
+| ![The Esper Vault template: Esper Sense has found a Sensor Trigger on the Archive Gateway, with the GM's ward controls](docs/screenshots/esper-sense.jpg) | |
+
 **Library and templates.** Start from the tutorial or a ready-made network.
 
 ![The network library, with the tutorial and ready-made templates](docs/screenshots/library.jpg)
@@ -85,11 +104,12 @@ The GM builds a computer network out of nodes; the players hack their way throug
 
 ### Run it with Docker (recommended)
 
-A ready-built image is published to the GitHub Container Registry for `amd64` and `arm64` on every change:
+A ready-built image is published to the GitHub Container Registry for `amd64` and `arm64` on every change (see [Docker image](#docker-image)):
 
 ```sh
+docker pull ghcr.io/greencr0w/genesis-terminal:latest
 docker run -d --name genesis-terminal -p 8080:8080 -v gt-data:/data \
-  -e COOKIE_SECURE=false ghcr.io/greencr0w/genesis-terminal
+  -e COOKIE_SECURE=false ghcr.io/greencr0w/genesis-terminal:latest
 ```
 
 Open http://localhost:8080 and choose **Sign in**: the first account becomes the admin. To preset the GM account instead, add `-e GM_USERNAME=gm -e GM_PASSWORD='…'` (details in [deploy/README.md](deploy/README.md#self-hosting-with-docker-and-swag)). (`COOKIE_SECURE=false` is only for plain http; leave it out behind an https proxy.)
@@ -108,6 +128,11 @@ services:
       - "8080:8080"
     environment:
       COOKIE_SECURE: "false"   # plain http only; remove behind https
+      # Optional preset GM account (Komodo: put these in the stack's Environment box).
+      # Left empty, the first person to sign in becomes the admin.
+      GM_USERNAME: ${GM_USERNAME:-}
+      GM_PASSWORD: ${GM_PASSWORD:-}
+      GM_PASSWORD_HASH: ${GM_PASSWORD_HASH:-}
     volumes:
       - eghs-data:/data
 
@@ -115,7 +140,7 @@ volumes:
   eghs-data:
 ```
 
-Running the [5e Lockpicking Sim](https://github.com/greencr0w/5e-lockpicking-sim) too? It uses port 8081 and its own volume, so both fit on one server.
+Running the [5e Lockpicking Sim](https://github.com/greencr0w/5e-lockpicking-sim) (port 8081) or [5e Dungeon Puzzles](https://github.com/greencr0w/5e-dungeon-puzzles) (port 8082) too? Each has its own port, volume and sign-in cookie, so all three fit on one server.
 
 ### Self-host behind a reverse proxy
 
@@ -129,6 +154,18 @@ docker compose pull && docker compose up -d
 ```
 
 Updating is the same `docker compose pull && docker compose up -d`. [deploy/README.md](deploy/README.md) covers the SWAG config, image tags and rollbacks, backups, building from source and troubleshooting.
+
+### Docker image
+
+| | |
+| --- | --- |
+| **Image** | [`ghcr.io/greencr0w/genesis-terminal`](https://github.com/greencr0w/sfhs-public/pkgs/container/genesis-terminal) (public, no login needed) |
+| **Pull** | `docker pull ghcr.io/greencr0w/genesis-terminal:latest` |
+| **Platforms** | `linux/amd64`, `linux/arm64` |
+| **Tags** | `latest` and `edge` (tip of `selected-files`), `sha-<7 chars>` (an exact build), `0.3.0` and `0.3` (version tags) |
+| **Port** | 8080 inside the container |
+| **Data** | `/data` (SQLite database, nightly backups); mount a volume here |
+| **Settings** | `COOKIE_SECURE`, `GM_USERNAME`, `GM_PASSWORD` or `GM_PASSWORD_HASH` (each also `*_FILE`), `TRUST_PROXY`, `PORT`; see [Development](#development) |
 
 ### Run from source
 
@@ -203,7 +240,9 @@ Server settings (environment variables): `PORT` (8080), `DATA_DIR` (`./data`, `/
 
 ## Status
 
-Beta: stages 1 to 5 of the build plan are done. Still open: proof of the original CC BY-SA notice (the creator has been asked), stand-in icons for Investigation, Fake Shell and Threat, and playtesting the homebrew numbers.
+Beta: stages 1 to 5 of the build plan are done, plus objectives, heat and the sweep, techno-arcana, table extras and preset accounts.
+
+Still open: proof of the original CC BY-SA notice (the creator has been asked), stand-in icons for Investigation, Fake Shell and Threat, and playtesting the homebrew numbers.
 
 ## Credits and licence
 
