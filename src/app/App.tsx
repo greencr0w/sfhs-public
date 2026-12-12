@@ -12,6 +12,7 @@ import { Play } from './screens/Play';
 import { Run } from './screens/Run';
 import { loadAll, loadEncounter, loadPrefs, loadSession, savePrefs } from './storage';
 import type { Prefs } from './storage';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlitchLayer } from './components/GlitchLayer';
 import { trigger } from './fx';
 import type { GlitchLevel } from './fx';
@@ -119,7 +120,11 @@ export function App() {
           </a>
         )}
       </header>
-      <main>{body}</main>
+      <main>
+        <ErrorBoundary key={route.join('/')} backLabel="Back to networks">
+          {body}
+        </ErrorBoundary>
+      </main>
       {!prefs.reduceMotion && (
         <GlitchLayer level={prefs.glitches} ambient={view !== 'edit'} sound={prefs.sound && !isPlayerWindow} />
       )}

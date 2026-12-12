@@ -260,3 +260,20 @@ describe('one check per round', () => {
     expect(v.hackers[0]!.lastCheck?.round).toBe(v.round);
   });
 });
+
+describe('hidden DCs stay hidden in the log', () => {
+  it('no player log line names a DC when DCs are hidden, whatever the event', () => {
+    const { enc } = sampleNetwork();
+    const s = startSession(enc, eg);
+    s.log.push(
+      { id: 901, at: '', kind: 'success', event: 'distract-success', text: 'Ann keeps the sysadmin busy. Sweep in 3 rounds. 14 vs DC 12.' },
+      { id: 902, at: '', kind: 'warning', event: 'threatHostile', text: 'THREAT: Hound goes hostile (integrity 12, DC 18).' },
+      { id: 903, at: '', kind: 'gm', event: 'rival-stuck', text: 'RIVAL: Vex fails to break dir (12 vs DC 15).' },
+    );
+    const hidden = buildView({ ...enc, showDcsToPlayers: false }, s, eg, { gm: false }).log.slice(-3).map((l) => l.text);
+    expect(hidden).toEqual(['Ann keeps the sysadmin busy. Sweep in 3 rounds.', 'THREAT: Hound goes hostile (integrity 12).', 'RIVAL: Vex fails to break dir.']);
+    const shown = buildView({ ...enc, showDcsToPlayers: true }, s, eg, { gm: false }).log.slice(-3).map((l) => l.text);
+    expect(shown[0]).toMatch(/14 vs DC 12/);
+    expect(buildView(enc, s, eg, { gm: true }).log.at(-2)!.text).toMatch(/DC 18/);
+  });
+});
