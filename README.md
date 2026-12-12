@@ -1,24 +1,41 @@
-# Genesis Terminal
+<h1 align="center">Genesis Terminal</h1>
 
-[![CI](https://github.com/greencr0w/sfhs-public/actions/workflows/ci.yml/badge.svg)](https://github.com/greencr0w/sfhs-public/actions/workflows/ci.yml)
-[![Docker image](https://github.com/greencr0w/sfhs-public/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/greencr0w/sfhs-public/pkgs/container/genesis-terminal)
-[![Licence: CC BY-SA 4.0](https://img.shields.io/badge/licence-CC%20BY--SA%204.0-green)](LICENSE)
+<p align="center"><em>Jack in. Break the ICE. Get out before the sysadmin sweep. A hacking simulator for tabletop RPGs.</em></p>
 
-**A hacking simulator for tabletop RPGs.** The GM builds a computer network out of nodes; the players hack their way through it on a green-screen terminal, live at the table or online from their own devices. Built for **Esper Genesis** (5e sci-fi), with **Starfinder 1e** rules too, in the spirit of the original Starfinder Hacking Simulator by Liam Harland.
+<p align="center">
+  <a href="https://github.com/greencr0w/sfhs-public/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/greencr0w/sfhs-public/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/greencr0w/sfhs-public/pkgs/container/genesis-terminal"><img alt="Docker image" src="https://github.com/greencr0w/sfhs-public/actions/workflows/docker-publish.yml/badge.svg"></a>
+  <img alt="Platforms: amd64, arm64" src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-1f6f3f">
+  <img alt="Rules: Esper Genesis, Starfinder 1e" src="https://img.shields.io/badge/rules-Esper%20Genesis%20%7C%20Starfinder%201e-2fbf71">
+  <a href="LICENSE"><img alt="Licence: CC BY-SA 4.0" src="https://img.shields.io/badge/licence-CC%20BY--SA%204.0-green"></a>
+</p>
 
-![The GM's run screen: a corporate network part-way through a hack, with the selected node's check panel and the intrusion log](docs/screenshots/run.jpg)
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#game-systems">Game systems</a> ·
+  <a href="deploy/README.md">Self-hosting</a> ·
+  <a href="#development">Development</a>
+</p>
+
+![The GM's run screen: the Corporate Office network part-way through a hack, with heat at 3 of 6, the sysadmin sweep 5 rounds out, the security cameras selected and the intrusion log](docs/screenshots/run.jpg)
+
+The GM builds a computer network out of nodes; the players hack their way through it on a green-screen terminal, live at the table or online from their own devices. Built for **Esper Genesis** (5e sci-fi), with **Starfinder 1e** rules too, in the spirit of the original Starfinder Hacking Simulator by Liam Harland.
 
 > Unofficial fan tool, not affiliated with or endorsed by the publishers of Esper Genesis or Starfinder.
 
-## Contents
+## At a glance
 
-- [Features](#features)
-- [Screenshots](#screenshots)
-- [Quick start](#quick-start)
-- [Game systems](#game-systems)
-- [Development](#development)
-- [Status](#status)
-- [Credits and licence](#credits-and-licence)
+| | |
+| --- | --- |
+| 🗺️ **Network editor** | Drag-and-link node maps with every node type, countermeasure and special from the original simulator, plus templates and a tutorial. |
+| 🧊 **ICE puzzles** | Eight minigames: port knock, cipher rotors, passphrase, packet routing, firewall rules, signal sweep, packet crafting and IDS thresholds. |
+| 🎯 **Objectives** | Mark any node as a victory goal with loot, lore or intel. Players get a checklist and a full-screen OBJECTIVE COMPLETE. |
+| 🔥 **Heat and sweep** | Failed checks build heat and a sysadmin sweep counts down. Either one puts the whole network on alert. |
+| 🕶️ **Player view with no secrets** | Players only ever receive the filtered view: no passwords, puzzle answers, hidden nodes or GM-only log lines. |
+| 🌐 **Online play** | Rooms with a six-letter code, roles enforced by the server, secret rolls and accounts by invite link. |
+| 📟 **Atmosphere** | Circuit-trace links, a live SYSLOG, CRT, static and glitch effects and Web Audio sound cues. All optional. |
 
 ## Features
 
@@ -49,13 +66,19 @@
 
 ## Screenshots
 
-| Library and templates | Network editor |
+**Player window.** What players see on a second screen or their own device: only the nodes they've found, their objectives, heat and the sweep, and the log without GM-only lines.
+
+![The player window showing the same hack as the run screen, with undiscovered nodes hidden and the objectives checklist](docs/screenshots/player.jpg)
+
+| Objective complete | ICE: cipher rotors |
 | --- | --- |
-| ![The network library, with the tutorial and ready-made templates](docs/screenshots/library.jpg) | ![The editor with a data node selected and its settings in the side panel](docs/screenshots/editor.jpg) |
+| ![OBJECTIVE COMPLETE across the player window, with the loot, lore and intel the GM wrote in the objectives panel](docs/screenshots/objective-complete.jpg) | ![The ICE Gauntlet's Key Exchange node with three cipher rotors to align to the session key](docs/screenshots/puzzle-rotors.jpg) |
+| **ICE: firewall rules** | **Network editor** |
+| ![The Perimeter Firewall with a firewall-rules puzzle: three rule slots to set to the right protocols](docs/screenshots/puzzle-firewall.jpg) | ![The editor with the Real Ledger data node selected and its settings in the side panel](docs/screenshots/editor.jpg) |
 
-**Player window.** What players see on a second screen or their own device: only the nodes they've found, and the log without GM-only lines.
+**Library and templates.** Start from the tutorial or a ready-made network.
 
-![The player window showing the same hack as the run screen, with undiscovered nodes hidden](docs/screenshots/player.jpg)
+![The network library, with the tutorial and ready-made templates](docs/screenshots/library.jpg)
 
 ## Quick start
 
@@ -69,6 +92,29 @@ docker run -d --name genesis-terminal -p 8080:8080 -v gt-data:/data \
 ```
 
 Open http://localhost:8080 and choose **Sign in**: the first account becomes the admin. (`COOKIE_SECURE=false` is only for plain http; leave it out behind an https proxy.)
+
+### Komodo or docker compose
+
+Paste [`deploy/komodo-stack.yml`](deploy/komodo-stack.yml) into a Komodo Stack (mode "UI Defined", Save, then Deploy), or run it with `docker compose up -d`:
+
+```yaml
+services:
+  eghs:
+    image: ghcr.io/greencr0w/genesis-terminal:latest
+    container_name: eghs
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      COOKIE_SECURE: "false"   # plain http only; remove behind https
+    volumes:
+      - eghs-data:/data
+
+volumes:
+  eghs-data:
+```
+
+Running the [5e Lockpicking Sim](https://github.com/greencr0w/5e-lockpicking-sim) too? It uses port 8081 and its own volume, so both fit on one server.
 
 ### Self-host behind a reverse proxy
 
@@ -142,7 +188,7 @@ src/app/         React app: library, editor, GM run screen, player view, icons, 
 server/src/      Online-play server: accounts (scrypt, cookie sessions), invites, network sync with
                  versions, rooms over WebSockets, SQLite storage (node:sqlite), nightly backups
 test/            Engine, ruleset, server and anti-cheat tests, plus a contract suite every ruleset must pass
-deploy/          Self-hosting guide and SWAG proxy config
+deploy/          Self-hosting guide, Komodo stack and SWAG proxy config
 docs/            Screenshots and release notes
 ```
 
