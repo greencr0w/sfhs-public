@@ -25,6 +25,8 @@ export interface Template {
   requireJackOut?: boolean;
   heatLimit?: number;
   sweepRounds?: number;
+  /** Table extras (timing bar, planning, complications). The rival's target is a spec key. */
+  extras?: Pick<Encounter, 'timingBar' | 'planning' | 'complications'> & { rival?: { name: string; bonus: number; targetKey?: string } };
 }
 
 const X_GAP = 180;
@@ -96,6 +98,12 @@ export function buildTemplate(rs: Ruleset, t: Template): Encounter {
     ...(t.requireJackOut ? { requireJackOut: true } : {}),
     ...(t.heatLimit ? { heatLimit: t.heatLimit } : {}),
     ...(t.sweepRounds ? { sweepRounds: t.sweepRounds } : {}),
+    ...(t.extras?.timingBar ? { timingBar: true } : {}),
+    ...(t.extras?.planning ? { planning: { ...t.extras.planning } } : {}),
+    ...(t.extras?.complications ? { complications: { ...t.extras.complications } } : {}),
+    ...(t.extras?.rival
+      ? { rival: { name: t.extras.rival.name, bonus: t.extras.rival.bonus, ...(t.extras.rival.targetKey && ids[t.extras.rival.targetKey] ? { targetId: ids[t.extras.rival.targetKey] } : {}) } }
+      : {}),
   };
 }
 
@@ -231,5 +239,40 @@ export const TEMPLATES: Template[] = [
       ['alarm', 'alarm', 'fw', { name: 'Intrusion Alarm', tier: 2, variant: 'siren', guardKeys: ['crypt', 'mesh'] }],
       ['ids-alarm', 'alarm', 'filter', { name: 'IDS Alarm', tier: 2, variant: 'silent', trigger: 'fail5', guardKeys: ['sensors'] }],
     ],
+  },
+  {
+    id: 'data-heist',
+    name: 'Data Heist: Vanta Biotech',
+    description:
+      'A heist with every table extra: a planning phase to scout the lab, a complications deck every 2 rounds, a timing bar on checks, a code matrix and a signal trace that give an edge, and a rival hacker racing the crew to the research vault.',
+    specs: [
+      ['gate', 'firewall', 'entry', { name: 'Lab Gateway', tier: 2 }],
+      ['staff', 'directory', 'gate', { name: 'Staff Share', tier: 1, content: 'Shift rota: the night admin logs in at 02:00. Someone wrote the vault ICE codes on a whiteboard, half erased.' }],
+      ['rota', 'data', 'staff', { name: 'Security Rota', tier: 1, content: 'Guard change at the top of every hour. Camera loop on floor 3 is broken.' }],
+      ['research', 'directory', 'gate', {
+        name: 'Research Net',
+        tier: 3,
+        puzzle: { kind: 'matrix', mode: 'edge', clue: 'Research Net ICE: chain the breach codes into the buffer. Every extra target loosens it further.', grid: [2, 1, 3, 3, 0, 1, 4, 4, 1, 0, 0, 3, 2, 0, 1, 1, 2, 5, 3, 0, 1, 1, 4, 5, 5], targets: [[0, 3], [3, 4, 4], [4, 4, 5]], buffer: 7, sequence: [3, 13, 11, 6, 7, 17] },
+      }],
+      ['cams', 'control', 'research', { name: 'Lab Cameras', tier: 2, variant: 'camera', content: 'The cameras loop old footage.' }],
+      ['vault', 'data', 'research', {
+        name: 'Project Lazarus Vault',
+        tier: 4,
+        content: 'Project Lazarus: trial results for a nerve-regrowth serum, and a list of test subjects who never left the building.',
+        puzzle: { kind: 'trace', mode: 'edge', clue: 'The vault bus reroutes itself. Trace the key signal from the lit pin to its exit before it moves.', lanes: 6, cols: 10, start: 2, seed: 424242, reroute: 25 },
+      }],
+      ['trace', 'trace', 'research', { name: 'Vanta Trace', tier: 3, variant: 'located', guardKeys: ['vault'] }],
+      ['alarm', 'alarm', 'gate', { name: 'Lobby Alarm', tier: 2, variant: 'siren', trigger: 'fail5' }],
+    ],
+    objectives: [['open', 'vault', 'Steal the Project Lazarus files']],
+    payload: 'The Lazarus files are yours. Somewhere across the city, Nyx is cursing your name.',
+    heatLimit: 7,
+    sweepRounds: 8,
+    extras: {
+      timingBar: true,
+      planning: { rolls: 3, dc: 13 },
+      complications: { every: 2 },
+      rival: { name: 'Nyx', bonus: 4, targetKey: 'vault' },
+    },
   },
 ];

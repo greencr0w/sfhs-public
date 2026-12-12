@@ -55,6 +55,7 @@ export function glitchFor(events: string[]): { kind: GlitchKind; strength: Glitc
   if (events.some((e) => e === 'purgeExecuted' || e === 'traceLocated' || e === 'traceLockout' || e === 'lockout')) return { kind: 'static', strength: 2 };
   if (events.some((e) => (e.startsWith('alarm') && e !== 'alarmSilent') || e === 'traceStart' || e === 'threatHostile' || e === 'purgeWarning'))
     return { kind: 'glitch', strength: 2 };
+  if (events.some((e) => e === 'complication' || e === 'rival-won')) return { kind: 'glitch', strength: 1 };
   if (events.some((e) => e === 'hack-failure' || e === 'passwordBad' || e === 'puzzle-wrong')) return { kind: 'tear', strength: 1 };
   return null;
 }

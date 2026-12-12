@@ -1,4 +1,5 @@
 import { readPuzzle } from './puzzle';
+import { COMPLICATIONS } from './complications';
 import { ENCOUNTER_FORMAT_VERSION, validateGraph } from './encounter';
 import { NODE_TYPES, OBJECTIVE_KINDS, REWARD_KINDS, TRAP_TRIGGERS, isCountermeasure } from './types';
 import type { Encounter, NetNode, NodeType, Objective, ObjectiveKind, Reward, RewardKind, TrapTrigger } from './types';
@@ -157,6 +158,29 @@ function readGoal(m: Record<string, unknown>): Partial<Encounter> {
   if (sweep) out.sweepRounds = sweep;
   const dc = count(m.sweepDc, 40);
   if (dc) out.sweepDc = dc;
+  return { ...out, ...readExtras(m) };
+}
+
+/** Timing bar, heist planning, complications deck and rival hacker: all optional, all off unless set. */
+function readExtras(m: Record<string, unknown>): Partial<Encounter> {
+  const out: Partial<Encounter> = {};
+  const int = (v: unknown, lo: number, hi: number, dflt: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : dflt);
+  if (m.timingBar === true) out.timingBar = true;
+  if (isObj(m.planning) && int(m.planning.rolls, 0, 10, 0) > 0) out.planning = { rolls: int(m.planning.rolls, 1, 10, 3), dc: int(m.planning.dc, 1, 40, 12) };
+  if (isObj(m.complications)) {
+    const ids = new Set(COMPLICATIONS.map((c) => c.id));
+    const cards = Array.isArray(m.complications.cards) ? m.complications.cards.filter((c): c is string => typeof c === 'string' && ids.has(c)) : [];
+    out.complications = { every: int(m.complications.every, 0, 20, 0), ...(cards.length ? { cards: [...new Set(cards)] } : {}) };
+  }
+  if (isObj(m.rival)) {
+    const r = m.rival;
+    out.rival = {
+      name: typeof r.name === 'string' && r.name.trim() ? r.name.slice(0, 40) : 'Rival',
+      bonus: int(r.bonus, -5, 20, 5),
+      ...(typeof r.targetId === 'string' ? { targetId: r.targetId } : {}),
+      ...(r.delay !== undefined ? { delay: int(r.delay, 0, 20, 0) } : {}),
+    };
+  }
   return out;
 }
 

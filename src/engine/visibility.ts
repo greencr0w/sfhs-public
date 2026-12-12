@@ -1,11 +1,11 @@
 import { getNode } from './encounter';
-import { attemptBlock, canRootOpen, canSearch, classOptions, daemonActive, dynamicHacking, goalMet, guardedIds, heatLimit, leadId, nodeState, objectiveLabel, objectivesOf, sweepDc } from './session';
+import { attemptBlock, nodeDcNow, planningRules, revealCandidates, rivalDc, rivalPath, canRootOpen, canSearch, classOptions, daemonActive, dynamicHacking, goalMet, guardedIds, heatLimit, leadId, nodeState, objectiveLabel, objectivesOf, sweepDc } from './session';
 import { puzzleView } from './puzzle';
 import type { PuzzleView } from './puzzle';
 import { getSetting } from './ruleset';
 import type { Ruleset, SituationModifier } from './ruleset';
 import { isCountermeasure } from './types';
-import type { ConnectionType, Countdown, Reward, Encounter, HackerState, LogEntry, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
+import type { Boost, ConnectionType, Countdown, Reward, Encounter, HackerState, LogEntry, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
 
 /** GM-only facts about a node. Never present in a player's view. */
 export interface GmNodeInfo {
@@ -52,6 +52,10 @@ export interface ViewNode {
   threat?: ThreatState;
   /** The puzzle as this viewer may see it: never the answer, only what hints revealed. */
   puzzle?: PuzzleView & { workable: boolean };
+  /** An edge waiting for the next check here (edge puzzle, intel). */
+  edge?: Boost;
+  /** DC change from intel or complications. */
+  dcMod?: number;
   gm?: GmNodeInfo;
 }
 
@@ -107,6 +111,18 @@ export interface View {
   alert: { at: string; cause: 'heat' | 'sweep' | 'gm' } | null;
   /** The sysadmin sweep countdown, with the DC to distract them. */
   sweep: { unit: 'rounds' | 'seconds'; remaining: number; endsAt: number | null; paused: boolean; dc: number; distractions: number } | null;
+  /** When the run started (signal trace boards reroute on this clock). */
+  startedAt: string;
+  /** Hack checks show a timing bar: stop it in the sweet spot for advantage. */
+  timingBar: boolean;
+  /** Heist planning, while it lasts. */
+  planning: { active: boolean; rollsLeft: number; intel: number; dc: number; canReveal: boolean } | null;
+  /** Complications drawn so far (latest last), and how many are left in the pile. */
+  deck: { drawn: { card: string; round: number; text: string }[]; left: number; every: number } | null;
+  /** A complication waiting for the next hack check. */
+  nextCheck: Boost | null;
+  /** The rival hacker. Players see where they are only once that node is known. */
+  rival: { name: string; steps: number; stepsLeft: number; won: boolean; stalled: number; dc: number; at?: string; targetName?: string } | null;
 }
 
 export interface ViewObjective {
@@ -164,7 +180,9 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
         erased: !!ns.erased,
         destroyed: !!ns.destroyed,
       };
-      if (showDcs && n.type !== 'entry') v.dc = ruleset.nodeDc(n, ctx);
+      if (showDcs && n.type !== 'entry') v.dc = nodeDcNow(enc, session, ruleset, n);
+      if (ns.edge && !ns.unlocked) v.edge = { ...ns.edge };
+      if (ns.dcMod && !ns.unlocked) v.dcMod = ns.dcMod;
       if (ns.unlocked && !ns.erased) {
         if (ns.decoy) v.content = getNode(enc, ns.decoy)?.content || DECOY_TEXT;
         else if (n.content) v.content = n.content;
@@ -248,6 +266,36 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
     heat: heatLimit(enc) ? { value: session.heat ?? 0, limit: heatLimit(enc) } : null,
     alert: session.alert ?? null,
     sweep: session.sweep ? { ...session.sweep, dc: sweepDc(enc, session) } : null,
+    startedAt: session.startedAt,
+    timingBar: !!enc.timingBar,
+    planning: planningView(enc, session),
+    deck: session.deck && enc.complications ? { drawn: session.deck.drawn.slice(-6), left: session.deck.pile.length, every: Math.floor(enc.complications.every ?? 0) } : null,
+    nextCheck: session.nextCheck ? { ...session.nextCheck } : null,
+    rival: rivalView(enc, session, gm),
+  };
+}
+
+function planningView(enc: Encounter, session: Session): View['planning'] {
+  const rules = planningRules(enc);
+  if (!rules || !session.planning) return null;
+  return { ...session.planning, dc: rules.dc, canReveal: revealCandidates(enc, session).length > 0 };
+}
+
+function rivalView(enc: Encounter, session: Session, gm: boolean): View['rival'] {
+  const r = session.rival;
+  const path = rivalPath(enc);
+  if (!r || !enc.rival || !path) return null;
+  const known = (id: string) => gm || nodeState(session, id).discovered;
+  const target = getNode(enc, path.at(-1)!);
+  return {
+    name: enc.rival.name || 'Rival',
+    steps: path.length - 1,
+    stepsLeft: Math.max(0, path.length - 1 - path.indexOf(r.at)),
+    won: r.won,
+    stalled: r.stalled,
+    dc: rivalDc(enc, session),
+    ...(known(r.at) ? { at: r.at } : {}),
+    ...(target && known(target.id) ? { targetName: target.name } : {}),
   };
 }
 

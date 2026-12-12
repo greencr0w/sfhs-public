@@ -4,7 +4,8 @@ import type { Ruleset } from './ruleset';
 import { getNode } from './encounter';
 import * as S from './session';
 import { APPROACHES } from './types';
-import type { CheckInput, ConnectionType, Encounter, HackerState, Session, ThreatState } from './types';
+import { INTEL_USES } from './types';
+import type { Boost, CheckInput, ConnectionType, Encounter, HackerState, IntelUse, RollMode, Session, ThreatState } from './types';
 
 /**
  * Every change to a running session, as data. The same reducer runs in table
@@ -31,6 +32,9 @@ export type Action =
   | { type: 'talentRestore'; hackerId?: string }
   | { type: 'engineerBypass' }
   | { type: 'distract'; check: CheckInput; by?: string }
+  | { type: 'scout'; check: CheckInput; by?: string }
+  | { type: 'spendIntel'; use: IntelUse; nodeId?: string }
+  | { type: 'counterRival'; check: CheckInput }
   // GM only
   | { type: 'nextRound' }
   | { type: 'gmUnlock'; nodeId: string; unlocked: boolean }
@@ -55,6 +59,8 @@ export type Action =
   | { type: 'gmComplete'; complete: boolean }
   | { type: 'gmHeat'; heat: number }
   | { type: 'gmAlert'; on: boolean }
+  | { type: 'gmStartRun' }
+  | { type: 'gmDrawComplication' }
   | { type: 'reset' };
 
 export const HACKER_ACTIONS = new Set<Action['type']>([
@@ -76,10 +82,13 @@ export const HACKER_ACTIONS = new Set<Action['type']>([
   'talentRestore',
   'engineerBypass',
   'distract',
+  'scout',
+  'spendIntel',
+  'counterRival',
 ]);
 
 /** Spectators (party members who aren't hacking) may still talk the sysadmin into looking elsewhere. */
-export const SPECTATOR_ACTIONS = new Set<Action['type']>(['distract']);
+export const SPECTATOR_ACTIONS = new Set<Action['type']>(['distract', 'scout', 'spendIntel']);
 
 export type Role = 'gm' | 'hacker' | 'spectator';
 
@@ -114,6 +123,8 @@ export const TURN_ACTIONS = new Set<Action['type']>([
   'talentRestore',
   'engineerBypass',
   'distract',
+  'scout',
+  'counterRival',
 ]);
 
 export class ActionError extends Error {}
@@ -125,15 +136,22 @@ export function allowed(role: Role, action: Action): boolean {
   return SPECTATOR_ACTIONS.has(action.type);
 }
 
-function prepareCheck(rs: Ruleset, check: CheckInput, ctx: ActionContext): CheckInput {
+function prepareCheck(rs: Ruleset, check: CheckInput, ctx: ActionContext, boost?: Boost | null): CheckInput {
   const mustRoll = check.request || (ctx.secretRolls && ctx.role !== 'gm');
   const base: CheckInput = { ...check, actor: ctx.role === 'gm' ? (check.actor ?? ctx.actor) : ctx.actor };
   if (!mustRoll) {
     if (typeof check.total !== 'number' || !Number.isFinite(check.total)) throw new ActionError('A check needs a total');
     return base;
   }
-  const mode = check.mode === 'advantage' || check.mode === 'disadvantage' ? check.mode : 'normal';
-  const bonus = Number.isFinite(check.bonus) ? Math.max(-20, Math.min(30, Math.trunc(check.bonus!))) : 0;
+  let mode: RollMode = check.mode === 'advantage' || check.mode === 'disadvantage' ? check.mode : 'normal';
+  let bonus = Number.isFinite(check.bonus) ? Math.max(-20, Math.min(30, Math.trunc(check.bonus!))) : 0;
+  // The server rolls, so it adds edges itself (minigames, intel, complications). Players who roll their own add them on their screen.
+  if (boost) {
+    const adv = mode === 'advantage' || !!boost.advantage;
+    const dis = mode === 'disadvantage' || !!boost.disadvantage;
+    mode = adv && !dis ? 'advantage' : dis && !adv ? 'disadvantage' : 'normal';
+    bonus += boost.bonus ?? 0;
+  }
   const dice = rollDice(rs.diceForMode(mode), 20, ctx.rng);
   return { ...base, mode, bonus, dice, total: rs.totalFromDice(dice, bonus, mode), request: false };
 }
@@ -193,8 +211,10 @@ function run(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx:
   const actor = ctx.actor;
   const c = (check: CheckInput) => sanitizeCheck(prepareCheck(rs, check ?? ({} as CheckInput), ctx));
   switch (action.type) {
-    case 'hack':
-      return S.attemptHack(enc, session, rs, action.nodeId, c(action.check), o).session;
+    case 'hack': {
+      const boost = typeof action.nodeId === 'string' ? S.pendingBoost(session, action.nodeId) : null;
+      return S.attemptHack(enc, session, rs, action.nodeId, sanitizeCheck(prepareCheck(rs, action.check ?? ({} as CheckInput), ctx, boost)), o).session;
+    }
     case 'password':
       return S.enterPassword(enc, session, rs, action.nodeId, String(action.text ?? ''), actor);
     case 'solvePuzzle':
@@ -285,6 +305,20 @@ function run(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx:
       return S.gmSetHeat(enc, session, rs, Number(action.heat), o);
     case 'gmAlert':
       return S.gmAlert(enc, session, rs, !!action.on, o);
+    case 'scout': {
+      const who = ctx.role === 'hacker' ? session.hackers[actor ?? '']?.name : typeof action.by === 'string' ? action.by : undefined;
+      return S.scout(enc, session, rs, c(action.check), who ?? 'Someone', o).session;
+    }
+    case 'spendIntel':
+      if (!INTEL_USES.includes(action.use)) throw new ActionError('Unknown use of intel');
+      if (action.nodeId !== undefined && (typeof action.nodeId !== 'string' || (ctx.role !== 'gm' && !S.nodeState(session, action.nodeId).discovered))) throw new ActionError('No such node');
+      return S.spendIntel(enc, session, rs, action.use, action.nodeId);
+    case 'counterRival':
+      return S.counterRival(enc, session, rs, c(action.check), o).session;
+    case 'gmStartRun':
+      return S.gmStartRun(enc, session, rs, o);
+    case 'gmDrawComplication':
+      return S.gmDrawComplication(enc, session, rs, o);
     case 'reset':
       return S.startSession(enc, rs);
     default:

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addNode, applyAction, buildView, createEncounter, getNode, startSession, tick } from '../src/engine';
+import { addNode, applyAction, buildView, createEncounter, getNode, randomPuzzle, seededRng, startSession, tick } from '../src/engine';
 import type { Action, CheckInput, Encounter, NetNode, Session } from '../src/engine';
 import { eg } from './helpers';
 
@@ -56,6 +56,8 @@ function bigNetwork(settings: Encounter['settings']) {
   add('threat', 'threat', 'dir', { trigger: 'fail' });
   // A Fake Shell guarding the payroll file, with no text of its own.
   add('pay', 'data', 'fw');
+  add('mx', 'data', 'dir', { puzzle: { ...randomPuzzle('matrix', 'edge', seededRng(9)), clue: 'CLUE6X' } });
+  add('tr', 'data', 'fw', { puzzle: { kind: 'trace', mode: 'edge', clue: 'CLUE7X', lanes: 5, cols: 8, start: 1, seed: 7, reroute: 10 } });
   add('shell', 'fake-shell', 'fw', { guards: [], content: '' });
   enc = {
     ...enc,
@@ -68,6 +70,9 @@ function bigNetwork(settings: Encounter['settings']) {
     payload: 'PAYLOADSECRETX',
     heatLimit: 9,
     sweepRounds: 3,
+    timingBar: true,
+    complications: { every: 1 },
+    rival: { name: 'RIVALX', bonus: 4, targetId: ids.pay },
   };
   enc.nodes = enc.nodes.map((x) => (x.id === ids.shell ? { ...x, guards: [ids.pay!] } : x));
   return { enc, ids };
@@ -120,8 +125,12 @@ function randomAction(r: () => number, enc: Encounter, s: Session): Action {
     () => ({ type: 'talentRestore', hackerId: pick(r, ['h1', 'h2']) }),
     () => ({ type: 'engineerBypass' }),
     () => ({ type: 'distract', check: check(), by: pick(r, ['Vex', '', 'x'.repeat(300), 7 as unknown as string]) }),
+    () => ({ type: 'counterRival', check: check() }),
+    () => ({ type: 'scout', check: check() }),
+    () => ({ type: 'spendIntel', use: pick(r, ['reveal', 'prep', 'hint', 'edge', 'win'] as never[]), nodeId: node() }),
+    () => ({ type: 'solvePuzzle', nodeId: node(), answer: pick(r, [[0, 5, 6], [1, 6], { exit: 2, epoch: 0 }, { exit: 1, epoch: 99 }, { exit: '1' }] as unknown[]) }),
     // Forbidden to hackers: must always be refused.
-    () => pick(r, [{ type: 'gmSetRoot', root: true }, { type: 'gmUnlock', nodeId: node(), unlocked: true }, { type: 'reset' }, { type: 'nextRound' }, { type: 'gmComplete', complete: true }, { type: 'gmObjective', id: 'o1', done: true }, { type: 'gmHeat', heat: 0 }, { type: 'gmAlert', on: false }] as Action[]),
+    () => pick(r, [{ type: 'gmSetRoot', root: true }, { type: 'gmUnlock', nodeId: node(), unlocked: true }, { type: 'reset' }, { type: 'nextRound' }, { type: 'gmComplete', complete: true }, { type: 'gmObjective', id: 'o1', done: true }, { type: 'gmHeat', heat: 0 }, { type: 'gmAlert', on: false }, { type: 'gmDrawComplication' }, { type: 'gmStartRun' }] as Action[]),
     () => ({ type: 'nope' }) as unknown as Action,
   ];
   return pick(r, kinds)();
@@ -150,7 +159,7 @@ function problems(enc: Encounter, s: Session, secretRolls: boolean): string | nu
     if (!p) continue;
     const shown = p.revealed.filter((x) => x !== null && x !== ' ').length;
     if (!p.solved && shown > p.hints) return `${vn.name} shows more of its puzzle than its hints allow`;
-    if (p.hints > p.maxHints || p.maxHints >= p.length) return `${vn.name} could give the whole answer away by hints`;
+    if (p.hints > p.maxHints || (p.maxHints > 0 && p.maxHints >= p.length)) return `${vn.name} could give the whole answer away by hints`;
   }
   if (json.includes('"gm":{')) return 'GM-only node info reached the player';
   if (!s.objectivesDone?.includes('o1') && (json.includes('REWARDONE') || view.objectives.some((o) => o.nodeId === enc.objectives![0]!.nodeId)))

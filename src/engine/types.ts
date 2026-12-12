@@ -112,13 +112,14 @@ export interface NetNode {
   parentId: string | null;
 }
 
-export type PuzzleKind = 'portknock' | 'rotors' | 'passphrase' | 'routing' | 'firewall' | 'sweep' | 'packet' | 'ids';
+export type PuzzleKind = 'portknock' | 'rotors' | 'passphrase' | 'routing' | 'firewall' | 'sweep' | 'packet' | 'ids' | 'matrix' | 'trace';
 /**
  * and: the hack check and the puzzle are both needed.
  * or: either one opens the node.
  * hints: only the puzzle opens it; each successful check reveals part of the answer.
+ * edge: the check still opens it; solving the puzzle first gives advantage (and maybe a bonus) on that check.
  */
-export type PuzzleMode = 'and' | 'or' | 'hints';
+export type PuzzleMode = 'and' | 'or' | 'hints' | 'edge';
 
 export interface Puzzle {
   kind: PuzzleKind;
@@ -134,6 +135,84 @@ export interface Puzzle {
   answer?: string;
   /** firewall: the protocol each rule slot takes, in order. */
   rules?: string[];
+  /** matrix: 25 cells (5 x 5, row by row), each a code index 0-5. */
+  grid?: number[];
+  /** matrix: code sequences to upload. The first is needed; each extra one is +1 on the check (edge mode). */
+  targets?: number[][];
+  /** matrix: how many cells can be picked. */
+  buffer?: number;
+  /** trace: number of signal lanes (4-8) and jumper columns (6-16) on the board. */
+  lanes?: number;
+  cols?: number;
+  /** trace: the lane the signal enters on (0 = top). */
+  start?: number;
+  /** trace: board layout seed. */
+  seed?: number;
+  /** trace: seconds before the board reroutes (0 = it never does). */
+  reroute?: number;
+}
+
+/** A pending edge on a check: advantage, disadvantage and/or a flat bonus, and where it came from. */
+export interface Boost {
+  advantage?: boolean;
+  disadvantage?: boolean;
+  bonus?: number;
+  from: string;
+}
+
+/** Heist planning: scouting rolls before the run. */
+export interface PlanningRules {
+  /** Scouting checks the party gets. */
+  rolls: number;
+  /** DC of a scouting check. */
+  dc: number;
+}
+
+export type IntelUse = 'reveal' | 'prep' | 'hint' | 'edge';
+export const INTEL_USES: IntelUse[] = ['reveal', 'prep', 'hint', 'edge'];
+
+export interface PlanningState {
+  /** Planning until the GM starts the run. */
+  active: boolean;
+  rollsLeft: number;
+  /** Intel earned and not yet spent. */
+  intel: number;
+}
+
+/** Complications deck: random twists drawn during the run. */
+export interface ComplicationRules {
+  /** Draw automatically every this many rounds. 0: only when the GM draws. */
+  every: number;
+  /** Card ids in the deck. Empty or missing: every card. */
+  cards?: string[];
+}
+
+export interface DeckState {
+  /** Cards left to draw (reshuffled when empty). */
+  pile: string[];
+  drawn: { card: string; round: number; text: string }[];
+}
+
+/** Genesis Terminal: a rival hacker racing the party to a node. */
+export interface RivalRules {
+  name: string;
+  /** Their check bonus. */
+  bonus: number;
+  /** The node they are after. Missing: the first objective's node, else the root node. */
+  targetId?: string;
+  /** Rounds before they start moving. */
+  delay?: number;
+}
+
+export interface RivalState {
+  /** Node they are in now. */
+  at: string;
+  /** Rounds they lose (counter-hacked). */
+  stalled: number;
+  /** They reached their target. */
+  won: boolean;
+  /** Successful counter-hacks so far (each makes the next one 1 harder). */
+  knocks: number;
 }
 
 export interface RulesetRef {
@@ -175,6 +254,14 @@ export interface Encounter {
   sweepRounds?: number;
   /** DC to distract the admin (Deception or Persuasion). Rises by 1 after each success. */
   sweepDc?: number;
+  /** Timing bar on hack checks: stop it in the sweet spot for advantage. Off unless set. */
+  timingBar?: boolean;
+  /** Heist planning before the run. Off unless set. */
+  planning?: PlanningRules | null;
+  /** Complications deck. Off unless set. */
+  complications?: ComplicationRules | null;
+  /** A rival hacker racing the party. Off unless set. */
+  rival?: RivalRules | null;
 }
 
 export type ObjectiveKind = 'root' | 'open' | 'control' | 'gm';
@@ -254,6 +341,10 @@ export interface NodeState {
   puzzleTries?: number;
   /** Control: operated at least once. */
   used?: boolean;
+  /** An edge waiting for the next check on this node (edge puzzle, planning). */
+  edge?: Boost;
+  /** DC change from planning or complications. */
+  dcMod?: number;
 }
 
 export type ConnectionType = 'basic' | 'shallow' | 'deep';
@@ -359,6 +450,13 @@ export interface Session {
   alert?: { at: string; cause: 'heat' | 'sweep' | 'gm' } | null;
   /** Sysadmin sweep countdown. */
   sweep?: SweepState | null;
+  /** Heist planning, before the run starts. */
+  planning?: PlanningState | null;
+  /** Complications deck. */
+  deck?: DeckState | null;
+  /** An edge (or a snag) waiting for the next hack check, from a complication. */
+  nextCheck?: Boost | null;
+  rival?: RivalState | null;
 }
 
 /** The sysadmin's sweep: counts down from the start of the run; distractions buy time. */

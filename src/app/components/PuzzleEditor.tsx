@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { IDS_SENSORS, PACKET_FIELDS, PACKET_FLAGS, PORTS, PROTOCOLS, PUZZLE_KINDS, PUZZLE_MODES, ROTOR_BYTES, cipherClue, puzzleProblems, randomPuzzle } from '../../engine';
+import { IDS_SENSORS, MATRIX_CODES, MATRIX_SIZE, PACKET_FIELDS, PACKET_FLAGS, PORTS, PROTOCOLS, PUZZLE_KINDS, PUZZLE_MODES, ROTOR_BYTES, cipherClue, puzzleProblems, randomPuzzle } from '../../engine';
 import type { Puzzle, PuzzleKind } from '../../engine';
 import { answerText } from './PuzzlePanel';
 
@@ -25,7 +25,14 @@ export function PuzzleEditor({ puzzle, onChange }: { puzzle: Puzzle | undefined;
       </legend>
       <label className="field">
         Kind
-        <select value={puzzle.kind} onChange={(e) => onChange(randomPuzzle(e.target.value as PuzzleKind, puzzle.mode))}>
+        <select
+          value={puzzle.kind}
+          onChange={(e) => {
+            const k = e.target.value as PuzzleKind;
+            // The newer minigames default to giving an edge rather than barring the node.
+            onChange(randomPuzzle(k, k === 'matrix' || k === 'trace' ? 'edge' : puzzle.mode));
+          }}
+        >
           {PUZZLE_KINDS.map((k) => (
             <option key={k.id} value={k.id}>
               {k.label}
@@ -89,7 +96,53 @@ export function PuzzleEditor({ puzzle, onChange }: { puzzle: Puzzle | undefined;
           </div>
         </div>
       )}
+      {puzzle.kind === 'matrix' && (
+        <>
+          <div className="field">
+            Grid <span className="hint">(made at random with a solution planted in it)</span>
+            <pre className="matrix-preview">
+              {Array.from({ length: MATRIX_SIZE }, (_, r) =>
+                (puzzle.grid ?? [])
+                  .slice(r * MATRIX_SIZE, r * MATRIX_SIZE + MATRIX_SIZE)
+                  .map((v) => MATRIX_CODES[v])
+                  .join(' '),
+              ).join('\n')}
+            </pre>
+          </div>
+          <p className="hint">Targets: {(puzzle.targets ?? []).map((t) => t.map((v) => MATRIX_CODES[v]).join(' ')).join(' | ')}</p>
+          <label className="field field--inline">
+            Buffer size
+            <input type="number" min={6} max={10} value={puzzle.buffer ?? 7} onChange={(e) => set({ buffer: Math.max(6, Math.min(10, Number(e.target.value) || 7)) })} />
+            <span className="hint">The planted solution needs 6; more is easier.</span>
+          </label>
+        </>
+      )}
+      {puzzle.kind === 'trace' && (
+        <div className="inline-form">
+          <label className="field field--inline">
+            Lanes
+            <input type="number" min={3} max={8} value={puzzle.lanes ?? 6} onChange={(e) => { const lanes = Math.max(3, Math.min(8, Number(e.target.value) || 6)); set({ lanes, start: Math.min(puzzle.start ?? 0, lanes - 1) }); }} />
+          </label>
+          <label className="field field--inline">
+            Jumper columns
+            <input type="number" min={4} max={16} value={puzzle.cols ?? 10} onChange={(e) => set({ cols: Math.max(4, Math.min(16, Number(e.target.value) || 10)) })} />
+          </label>
+          <label className="field field--inline">
+            Signal enters on lane
+            <input type="number" min={1} max={puzzle.lanes ?? 6} value={(puzzle.start ?? 0) + 1} onChange={(e) => set({ start: Math.max(0, Math.min((puzzle.lanes ?? 6) - 1, (Number(e.target.value) || 1) - 1)) })} />
+          </label>
+          <label className="field field--inline">
+            Reroute every (s, 0 = never)
+            <input type="number" min={0} max={600} value={puzzle.reroute ?? 0} onChange={(e) => set({ reroute: Math.max(0, Math.min(600, Number(e.target.value) || 0)) })} />
+          </label>
+        </div>
+      )}
       <p className="hint">Answer: {answerText(puzzle)}</p>
+      {(puzzle.kind === 'matrix' || puzzle.kind === 'trace') && (
+        <button type="button" className="btn btn--small" onClick={() => onChange({ ...randomPuzzle(puzzle.kind, puzzle.mode), clue: puzzle.clue, ...(puzzle.kind === 'trace' ? { lanes: puzzle.lanes, cols: puzzle.cols, reroute: puzzle.reroute, start: puzzle.start } : {}) })}>
+          {puzzle.kind === 'trace' ? 'New board' : 'New random grid'}
+        </button>
+      )}
       {numbered && (
         <button type="button" className="btn btn--small" onClick={() => onChange({ ...randomPuzzle(puzzle.kind, puzzle.mode), clue: puzzle.clue })}>
           New random answer
