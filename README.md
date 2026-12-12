@@ -59,7 +59,7 @@ The GM builds a computer network out of nodes; the players hack their way throug
 - **Rooms with a six-letter code.** The GM presses **Play online**; players choose **Join** and enter the code. Everyone sees changes live.
 - **Roles enforced by the server.** Spectators can watch, hackers can hack, only the GM uses GM controls. The server sends players only the filtered view and checks that hackers aim only at nodes they've found.
 - **Secret rolls** (the server rolls, players see only ACCESS GRANTED or DENIED) and **one check per round** (on by default).
-- **Accounts by invite link.** The first person to sign in becomes the admin, who can invite players and make password reset links.
+- **Accounts.** The GM account can be preset in the server settings; otherwise the first person to sign in becomes the admin. The admin can make player accounts with passwords ahead of the game, send invite links, and set or reset passwords.
 
 **Atmosphere**
 - Hacker-console look with circuit-trace links, a live SYSLOG, optional CRT, static and glitch effects, and Web Audio sound cues. All of it can be switched off, and there is a reduce-motion setting.
@@ -91,7 +91,7 @@ docker run -d --name genesis-terminal -p 8080:8080 -v gt-data:/data \
   -e COOKIE_SECURE=false ghcr.io/greencr0w/genesis-terminal
 ```
 
-Open http://localhost:8080 and choose **Sign in**: the first account becomes the admin. (`COOKIE_SECURE=false` is only for plain http; leave it out behind an https proxy.)
+Open http://localhost:8080 and choose **Sign in**: the first account becomes the admin. To preset the GM account instead, add `-e GM_USERNAME=gm -e GM_PASSWORD='…'` (details in [deploy/README.md](deploy/README.md#self-hosting-with-docker-and-swag)). (`COOKIE_SECURE=false` is only for plain http; leave it out behind an https proxy.)
 
 ### Komodo or docker compose
 
@@ -196,7 +196,7 @@ The core never mentions a game. A ruleset supplies tiers and DCs, the check mode
 
 Every change to a session is an action (`src/engine/actions.ts`); table mode and the server run the same reducer, and the server checks the person's role first. `playerView()` in `src/engine/visibility.ts` builds the player's copy of the game.
 
-Server settings (environment variables): `PORT` (8080), `DATA_DIR` (`./data`, `/data` in Docker), `COOKIE_SECURE` (on when `NODE_ENV=production`; set `false` only for plain-http testing), `TRUST_PROXY` (on in production; reads the client address from `CF-Connecting-IP` or `X-Forwarded-For` for rate limits).
+Server settings (environment variables): `PORT` (8080), `DATA_DIR` (`./data`, `/data` in Docker), `COOKIE_SECURE` (on when `NODE_ENV=production`; set `false` only for plain-http testing), `TRUST_PROXY` (on in production; reads the client address from `CF-Connecting-IP` or `X-Forwarded-For` for rate limits), and the optional preset GM account `GM_USERNAME` with `GM_PASSWORD` or `GM_PASSWORD_HASH` (each also as `*_FILE`; see [deploy/README.md](deploy/README.md)).
 
 **Releases.** Every push to `selected-files` publishes `ghcr.io/greencr0w/genesis-terminal:latest`. Pushing a version tag (`git tag v0.3.0 && git push origin v0.3.0`) also publishes `0.3.0` and `0.3`. Release notes live in [docs/release-notes/](docs/release-notes/).
 
