@@ -5,7 +5,7 @@ import { RULESETS, findRuleset } from '../../rulesets';
 import { api } from '../api';
 import type { SharedTemplate } from '../api';
 import { go } from '../hooks';
-import { TEMPLATES, buildTemplate } from '../templates';
+import { TEMPLATES, buildTemplate, featureTags } from '../templates';
 import { DEMO_NAME, demoEncounter } from '../sample';
 import { deleteRemote, useAuth } from '../session-store';
 import { deleteEncounter, download, importEncounters, lastExport, markExported, saveEncounter } from '../storage';
@@ -166,10 +166,17 @@ function Templates({ rulesetId, encounters, signedIn, onError }: { rulesetId: st
       <ul className="list list--cards">
         {TEMPLATES.map((t) => (
           <li key={t.id}>
-            <div>
+            <div className="templates__text">
               <strong>{t.name}</strong>
               {t.tutorial && <span className="chip chip--good"> START HERE</span>}
               <div className="hint">{t.description}</div>
+              <div className="templates__tags">
+                {featureTags(buildTemplate(rs, t)).map((tag) => (
+                  <span key={tag} className="feature-tag">
+                    {tag}
+                  </span>
+                ))}
+              </div>
             </div>
             <button
               className={`btn ${t.tutorial ? 'btn--primary' : ''}`}

@@ -17,6 +17,7 @@ import { NO_BLACK_HAT, arcanaOf } from '../../engine';
 import type { WardActions } from '../components/WardPanel';
 import { glitchFor, trigger } from '../fx';
 import { ObjectivesPanel, PressureAlerts, VictoryBanner } from '../components/Objectives';
+import { TraceCloser } from '../components/TraceCloser';
 import { DeckPanel, PlanningPanel, RivalPanel } from '../components/Extras';
 import type { Prefs } from '../storage';
 
@@ -231,6 +232,7 @@ export function Console({
       </div>
 
       <VictoryBanner view={view} />
+      {view.trace && !view.complete && <TraceCloser clock={view.trace} now={now} />}
       <Alerts
         extra={
           <PressureAlerts
