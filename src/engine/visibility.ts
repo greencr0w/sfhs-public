@@ -154,8 +154,17 @@ export type PublicNode = ViewNode;
 
 const DECOY_TEXT = '[file index loaded]';
 
-/** Log lines whose full text gives the DC away (a total and a margin). */
-const DC_EVENTS = new Set(['hack-success', 'hack-failure', 'process-failure', 'rootOverkill']);
+/** Log text that gives a DC away: a check result ("17 vs DC 15") or a threat's "(integrity 12, DC 18)". */
+const DC_IN_TEXT = /\bvs DC \d+|, DC \d+\)/;
+
+/** A log line without its check result: "dir holds. 12 vs DC 15, failed by 3." becomes "dir holds." */
+export function stripDc(text: string): string {
+  return text
+    .replace(/ ?\(-?\d+ vs DC \d+[^)]*\)/g, '')
+    .replace(/ ?-?\d+ vs DC \d+(?:[,;][^.]*)?\.?/g, '')
+    .replace(/, DC \d+\)/g, ')')
+    .trim();
+}
 
 /**
  * Builds what one viewer may see. With gm=false this is the player's copy:
@@ -243,10 +252,11 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
       .filter((l) => gm || !l.gmOnly)
       .map((l) => {
         const { publicText, ...rest } = l;
-        // Check results name the DC ("17 vs DC 15"). Players get the short line when
-        // rolls are secret, or when DCs are hidden (else one failure gives the DC away).
-        const short = secret || (!showDcs && DC_EVENTS.has(l.event));
-        return !gm && short && publicText ? { ...rest, text: publicText } : rest;
+        if (gm) return rest;
+        if (secret && publicText) return { ...rest, text: publicText };
+        // Check results name the DC ("17 vs DC 15"). With DCs hidden, one failure would give it away.
+        if (!showDcs && DC_IN_TEXT.test(l.text)) return { ...rest, text: publicText ?? stripDc(l.text) };
+        return rest;
       }),
     failures: session.failures,
     failureThreshold: enc.failureThreshold,
