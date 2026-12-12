@@ -1,5 +1,6 @@
 import { addNode, createEncounter } from '../engine';
 import type { Encounter, NetNode, Objective, Ruleset } from '../engine';
+import { TYPE_LABEL } from './labels';
 
 /**
  * Built-in starter networks. Each is a list of nodes by key; positions are laid
@@ -292,3 +293,22 @@ export const TEMPLATES: Template[] = [
     ],
   },
 ];
+
+/** What a network shows off, as short tags for the template list (worked out from the network itself). */
+export function featureTags(enc: Encounter): string[] {
+  const tags: string[] = [];
+  const types = new Set(enc.nodes.map((n) => n.type));
+  for (const t of ['security', 'threat', 'trace', 'wipe', 'lockout', 'alarm', 'feedback', 'shockgrid', 'fake-shell', 'control'] as const)
+    if (types.has(t)) tags.push(t === 'control' ? 'Controls' : TYPE_LABEL[t]!);
+  if (enc.nodes.some((n) => n.password)) tags.push('Passwords');
+  if (enc.nodes.some((n) => n.puzzle)) tags.push('ICE puzzles');
+  if (enc.nodes.some((n) => n.ward)) tags.push('Wards');
+  if (enc.objectives?.length) tags.push('Objectives');
+  if (enc.heatLimit) tags.push('Heat');
+  if (enc.sweepRounds) tags.push('Sysadmin sweep');
+  if (enc.planning) tags.push('Planning');
+  if (enc.complications) tags.push('Complications');
+  if (enc.timingBar) tags.push('Timing bar');
+  if (enc.rival) tags.push('Rival hacker');
+  return tags;
+}
