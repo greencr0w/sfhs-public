@@ -7,6 +7,7 @@ import type { Encounter, NetNode, NodePatch, Objective, ObjectiveKind, Reward, R
 import { Icon, iconFor } from '../icons';
 import { TYPE_LABEL } from '../labels';
 import { PuzzleEditor } from './PuzzleEditor';
+import { WardEditor } from './WardEditor';
 
 const TYPE_HELP: Record<string, string> = {
   entry: 'Where the hacker starts. Always open.',
@@ -255,6 +256,7 @@ export function NodeInspector({
               <input value={node.password ?? ''} autoComplete="off" onChange={(e) => onChange({ password: e.target.value || null })} />
             </label>
           )}
+          {node.type !== 'threat' && node.type !== 'entry' && <WardEditor ward={node.ward} ruleset={ruleset} onChange={(ward) => onChange({ ward })} />}
           {!isCountermeasure(node.type) && (
             <PuzzleEditor puzzle={node.puzzle} onChange={(puzzle) => onChange(puzzle ? { puzzle, locked: true } : { puzzle: undefined })} />
           )}

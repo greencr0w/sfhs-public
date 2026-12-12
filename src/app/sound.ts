@@ -269,6 +269,12 @@ export function cueFor(event: string): Cue | null {
   if (event === 'rival-won') return 'klaxon';
   if (event === 'run-start') return 'connect';
   if (event === 'puzzle-backlash') return 'zap';
+  if (event === 'passwordBad' || event === 'puzzle-wrong') return 'denied';
+  if (event === 'puzzle-backlash' || event === 'glyph') return 'zap';
+  if (event === 'glyph-alarm') return 'alarm';
+  if (event === 'dispel-failed' || event === 'ward-unravel-failed') return 'denied';
+  if (event === 'ward-ended' || event === 'ward-suppressed' || event === 'ward-word' || event === 'veil-seen') return 'success';
+  if (event === 'ward-found' || event === 'ward-identified') return 'found';
   if (event === 'puzzle-solved' || event === 'puzzle-check' || event === 'puzzle-hint') return 'success';
   if (event === 'threatDeleted') return 'zap';
   if (event === 'hack-success' || event === 'passwordOk' || event === 'rootOpen' || event === 'decoySpotted') return 'success';

@@ -54,6 +54,10 @@ function bigNetwork(settings: Encounter['settings']) {
   add('wipe', 'wipe', 'dir', { trigger: 'fail' });
   add('trace', 'trace', 'fw', { trigger: 'fail', variant: 'located' });
   add('threat', 'threat', 'dir', { trigger: 'fail' });
+  // Techno-arcana wards: a barrier seal, a trigger and an illusion. Names are secret until identified.
+  add('wseal', 'data', 'fw', { ward: { kind: 'seal', power: 'negation-lattice', name: 'SPELLWORD1Q', level: 6, dc: 15, barrier: true, password: 'PASSWORDCX' } });
+  add('wglyph', 'data', 'dir', { ward: { kind: 'glyph', power: 'programmed-trigger', name: 'SPELLWORD2Q', level: 3, dc: 14, effect: 'damage', damage: '5d8', damageType: 'lightning', save: 'Dexterity' } });
+  add('wveil', 'data', 'fw', { ward: { kind: 'veil', power: 'illusory-design', name: 'SPELLWORD3Q', level: 3, dc: 14 } });
   // A Fake Shell guarding the payroll file, with no text of its own.
   add('pay', 'data', 'fw');
   add('mx', 'data', 'dir', { puzzle: { ...randomPuzzle('matrix', 'edge', seededRng(9)), clue: 'CLUE6X' } });
@@ -101,6 +105,8 @@ function randomAction(r: () => number, enc: Encounter, s: Session): Action {
           request: r() < 0.3,
         } as unknown as CheckInput);
   const kinds: (() => Action)[] = [
+    // Hacks stay the bulk of the mix as other actions are added, so traps still fire often.
+    () => ({ type: 'hack', nodeId: node(), check: check() }),
     () => ({ type: 'hack', nodeId: node(), check: check() }),
     () => ({ type: 'hack', nodeId: node(), check: check() }),
     () => ({ type: 'hack', nodeId: node(), check: check() }),
@@ -124,6 +130,11 @@ function randomAction(r: () => number, enc: Encounter, s: Session): Action {
     () => ({ type: 'assist', check: check() }),
     () => ({ type: 'talentRestore', hackerId: pick(r, ['h1', 'h2']) }),
     () => ({ type: 'engineerBypass' }),
+    () => ({ type: 'detectMagic' }),
+    () => ({ type: 'knock', nodeId: node() }),
+    () => ({ type: 'dispel', nodeId: node(), slot: pick(r, [3, 6, 9, 0, -4, NaN, '7' as unknown as number]), ...(r() < 0.5 ? { check: check() } : {}) }),
+    () => ({ type: 'wardCheck', nodeId: node(), purpose: pick(r, ['find', 'identify', 'unravel', 'steal'] as never[]), check: check() }),
+    () => ({ type: 'wardWord', nodeId: node(), text: pick(r, ['passwordcx', 'PASSWORDCX', 'guess', '']) }),
     () => ({ type: 'distract', check: check(), by: pick(r, ['Vex', '', 'x'.repeat(300), 7 as unknown as string]) }),
     () => ({ type: 'counterRival', check: check() }),
     () => ({ type: 'scout', check: check() }),
@@ -153,6 +164,12 @@ function problems(enc: Encounter, s: Session, secretRolls: boolean): string | nu
   const json = JSON.stringify(view);
   if (json.includes('PASSWORD')) return 'a password reached the player';
   if (json.includes('PUZZLEWORD')) return 'a passphrase reached the player';
+  for (const n of enc.nodes) {
+    if (!n.ward) continue;
+    const ws = s.nodes[n.id]?.ward ?? {};
+    if (json.includes(n.ward.name) && !ws.identified && !ws.fired) return `${n.name}'s ward was named before it was identified`;
+    if (!s.nodes[n.id]?.discovered && view.nodes.some((v) => v.id === n.id)) return `${n.name} is visible while undiscovered`;
+  }
   if (/"(sequence|rules|answer)":/.test(json)) return 'a puzzle answer reached the player';
   for (const vn of view.nodes) {
     const p = vn.puzzle;

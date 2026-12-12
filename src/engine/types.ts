@@ -2,6 +2,7 @@
  * Core data types. The engine core knows nothing about any game system:
  * everything game-specific (DCs, skills, wording) comes from a Ruleset.
  */
+import type { Ward, WardState } from './arcana';
 
 /** Node types the core understands. Stage 1 builds the first four; the rest are reserved. */
 export const NODE_TYPES = [
@@ -107,6 +108,8 @@ export interface NetNode {
   membersOnly: boolean;
   /** A puzzle (ICE minigame) that bars this node as well as, or instead of, the hack check. */
   puzzle?: Puzzle;
+  /** Optional: a ward (seal, glyph or veil) laid on this node by an esper power: techno-arcana. See arcana.ts. */
+  ward?: Ward;
   position: Position;
   /** Exactly one parent. Only the entry node has none. */
   parentId: string | null;
@@ -339,6 +342,8 @@ export interface NodeState {
   hints?: number;
   /** Wrong answers given. */
   puzzleTries?: number;
+  /** The ward on this node, as players have dealt with it so far. */
+  ward?: WardState;
   /** Control: operated at least once. */
   used?: boolean;
   /** An edge waiting for the next check on this node (edge puzzle, planning). */

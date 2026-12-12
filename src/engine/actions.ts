@@ -1,6 +1,7 @@
 import { rollDice } from './dice';
 import type { Rng } from './dice';
 import type { Ruleset } from './ruleset';
+import { getSetting } from './ruleset';
 import { getNode } from './encounter';
 import * as S from './session';
 import { APPROACHES } from './types';
@@ -31,6 +32,16 @@ export type Action =
   | { type: 'assist'; check: CheckInput }
   | { type: 'talentRestore'; hackerId?: string }
   | { type: 'engineerBypass' }
+  /** Techno-arcana (arcana.ts): Esper Sense or Detect Magic. */
+  | { type: 'detectMagic' }
+  /** Lock Breaker / Black Hat (Knock): suppress a seal on the node. */
+  | { type: 'knock'; nodeId: string }
+  /** Unravel Effect (Dispel Magic) at a rank; a stronger ward needs `check` (vs 10 + its rank). */
+  | { type: 'dispel'; nodeId: string; slot?: number; check?: CheckInput }
+  /** A check against a ward: find it (Investigation), identify it (Lore) or hack it by hand (Computers). */
+  | { type: 'wardCheck'; nodeId: string; purpose: 'find' | 'identify' | 'unravel'; check: CheckInput }
+  /** Speak or send a password at a ward. */
+  | { type: 'wardWord'; nodeId: string; text: string }
   | { type: 'distract'; check: CheckInput; by?: string }
   | { type: 'scout'; check: CheckInput; by?: string }
   | { type: 'spendIntel'; use: IntelUse; nodeId?: string }
@@ -55,6 +66,7 @@ export type Action =
   | { type: 'gmRemoveHacker'; hackerId: string }
   | { type: 'gmReconnect'; hackerId: string }
   | { type: 'gmNote'; text: string; gmOnly?: boolean }
+  | { type: 'gmWard'; nodeId: string; patch: { sensed?: boolean; found?: boolean; identified?: boolean; ended?: boolean; suppressRounds?: number } }
   | { type: 'gmObjective'; id: string; done: boolean }
   | { type: 'gmComplete'; complete: boolean }
   | { type: 'gmHeat'; heat: number }
@@ -81,6 +93,11 @@ export const HACKER_ACTIONS = new Set<Action['type']>([
   'assist',
   'talentRestore',
   'engineerBypass',
+  'detectMagic',
+  'knock',
+  'dispel',
+  'wardCheck',
+  'wardWord',
   'distract',
   'scout',
   'spendIntel',
@@ -122,6 +139,10 @@ export const TURN_ACTIONS = new Set<Action['type']>([
   'assist',
   'talentRestore',
   'engineerBypass',
+  'detectMagic',
+  'knock',
+  'dispel',
+  'wardCheck',
   'distract',
   'scout',
   'counterRival',
@@ -217,6 +238,22 @@ function run(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx:
     }
     case 'password':
       return S.enterPassword(enc, session, rs, action.nodeId, String(action.text ?? ''), actor);
+    case 'detectMagic':
+      return S.senseWards(enc, session, rs);
+    case 'knock':
+      return S.castOpen(enc, session, rs, action.nodeId);
+    case 'dispel':
+      return S.castDispel(enc, session, rs, action.nodeId, Number(action.slot) || 3, action.check ? c(action.check) : undefined);
+    case 'wardCheck': {
+      if (!['find', 'identify', 'unravel'].includes(action.purpose)) throw new ActionError('Unknown ward check');
+      const ck = c(action.check);
+      if (action.purpose === 'unravel') assertWardHack(enc, rs, ck);
+      return S.wardCheck(enc, session, rs, action.nodeId, action.purpose, ck, o).session;
+    }
+    case 'wardWord':
+      return S.speakWard(enc, session, rs, action.nodeId, String(action.text ?? ''));
+    case 'gmWard':
+      return S.gmSetWard(enc, session, action.nodeId, action.patch ?? {});
     case 'solvePuzzle':
       return S.solvePuzzle(enc, session, rs, String(action.nodeId), action.answer, actor, o);
     case 'rootOpen':
@@ -324,4 +361,18 @@ function run(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx:
     default:
       throw new ActionError('Unknown action');
   }
+}
+
+/** Situation box for hacking a ward without Black Hat running (Esper Genesis). */
+export const NO_BLACK_HAT = 'no-black-hat';
+
+/** How hand-hacking a ward works in this game: 'disadvantage' without Black Hat, 'blackhat' only with it, or 'kit' for anyone. */
+export function wardHackMode(enc: Encounter, rs: Ruleset): 'disadvantage' | 'blackhat' | 'kit' {
+  if (!rs.settings.some((d) => d.key === 'wardHack')) return 'kit';
+  const v = getSetting<string>(rs, enc, 'wardHack');
+  return v === 'blackhat' || v === 'kit' ? v : 'disadvantage';
+}
+
+function assertWardHack(enc: Encounter, rs: Ruleset, check: CheckInput) {
+  if (wardHackMode(enc, rs) === 'blackhat' && check.modifiers?.includes(NO_BLACK_HAT)) throw new ActionError('Hacking a ward by hand needs Black Hat running in this game.');
 }

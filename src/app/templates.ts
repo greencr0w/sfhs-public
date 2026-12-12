@@ -275,4 +275,20 @@ export const TEMPLATES: Template[] = [
       rival: { name: 'Nyx', bonus: 4, targetKey: 'vault' },
     },
   },
+  {
+    id: 'esper-vault',
+    name: 'Esper Vault',
+    description: "A cybermancer's private archive, warded with techno-arcana: a Magnetic Seal, a System Lock, Programmed and Sensor Triggers, an illusion hiding the real vault and a negation lattice. Try Esper Sense, Lore, Black Hat, Lock Breaker and Unravel Effect.",
+    specs: [
+      ['gate', 'directory', 'entry', { name: 'Archive Gateway', tier: 1, content: 'Visitor portal. Footer: "Halcyon systems: all access logged."', ward: { kind: 'glyph', power: 'sensor-trigger', name: 'Sensor Trigger', level: 1, dc: 13, effect: 'alarm', school: 'forging' } }],
+      ['notes', 'data', 'gate', { name: 'Apprentice Notes', tier: 1, content: 'Reminder: the archive seal answers to the name of the old station, Halcyon. Never touch the index without wiping it first.' }],
+      ['archive', 'directory', 'gate', { name: 'Sealed Archive', tier: 2, ward: { kind: 'seal', power: 'magnetic-seal', name: 'Magnetic Seal', level: 2, dc: 15, bonus: 10, school: 'kinesis', password: 'Halcyon' } }],
+      ['index', 'data', 'archive', { name: 'Archive Index', tier: 2, content: 'An index of esper research, most of it redacted.', ward: { kind: 'glyph', power: 'programmed-trigger', name: 'Programmed Trigger', level: 3, dc: 15, effect: 'damage', damage: '5d8', damageType: 'lightning', save: 'Dexterity', school: 'metaphase' } }],
+      ['terminal', 'directory', 'archive', { name: 'Research Terminal', tier: 3, ward: { kind: 'seal', power: 'system-lock', name: 'System Lock', level: 3, dc: 17, replaceDc: true, school: 'clairsentient' } }],
+      ['vault', 'data', 'terminal', { name: 'True Vault', tier: 3, content: 'Schematics for a neural implant that lets its wearer dive without a device.', ward: { kind: 'veil', power: 'illusory-design', name: 'Illusory Design', level: 3, dc: 15, school: 'metaphase' } }],
+      ['decoy', 'data', 'terminal', { name: 'Backup Store', tier: 2, content: 'Backups of backups. Nothing of value.' }],
+      ['core', 'root', 'vault', { name: 'Esper Core', tier: 4, ward: { kind: 'seal', power: 'negation-lattice', name: 'Negation lattice', level: 6, dc: 16, barrier: true, school: 'alteration', note: 'The lattice only yields to Unravel Effect at rank 6, or to a very good hacker with Black Hat.' } }],
+      ['siren', 'alarm', 'gate', { name: 'Archive Alarm', tier: 2, variant: 'siren', guardKeys: ['archive'] }],
+    ],
+  },
 ];

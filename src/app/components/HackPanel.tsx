@@ -35,6 +35,7 @@ export function CheckForm({
   children,
   boost,
   timing,
+  preset,
 }: {
   ruleset: Ruleset;
   title: string;
@@ -52,6 +53,8 @@ export function CheckForm({
   boost?: Boost | null;
   /** Show the timing bar: stopping it in the sweet spot gives advantage. Harder DCs make the spot smaller. */
   timing?: { dc?: number } | null;
+  /** Modifier ids ticked to start with ("Without Black Hat" on a ward hack). */
+  preset?: string[];
 }) {
   const [manual, setManual] = useState<RollMode>('normal');
   const [how, setHow] = useState<'roll' | 'total'>('roll');
@@ -67,7 +70,10 @@ export function CheckForm({
     if (!bonusEdited) setBonus(String(suggested ?? 0));
   }, [suggested, bonusEdited]);
   const [typed, setTyped] = useState('');
-  const [ticked, setTicked] = useState<string[]>(feedback && modifiers?.some((m) => m.id === 'feedback') ? ['feedback'] : []);
+  const [ticked, setTicked] = useState<string[]>(() => [
+    ...(feedback && modifiers?.some((m) => m.id === 'feedback') ? ['feedback'] : []),
+    ...(preset ?? []).filter((id) => modifiers?.some((m) => m.id === id)),
+  ]);
   const [lastResult, setLast] = useState<{ text: string; secret: boolean } | null>(null);
   const secret = useContext(SecretRolls);
   // Hide an old roll once the GM switches secret rolls on or off.

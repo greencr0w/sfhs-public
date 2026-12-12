@@ -12,6 +12,9 @@ import { Icon, iconFor } from '../icons';
 import { TYPE_LABEL } from '../labels';
 import { play, playFor } from '../sound';
 import { PuzzlePanel } from '../components/PuzzlePanel';
+import { WardPanel } from '../components/WardPanel';
+import { NO_BLACK_HAT, arcanaOf } from '../../engine';
+import type { WardActions } from '../components/WardPanel';
 import { glitchFor, trigger } from '../fx';
 import { ObjectivesPanel, PressureAlerts, VictoryBanner } from '../components/Objectives';
 import { DeckPanel, PlanningPanel, RivalPanel } from '../components/Extras';
@@ -27,6 +30,7 @@ const BLOCK_TEXT: Record<string, string> = {
   'locked-out': 'The terminal is locked out.',
   disconnected: 'This hacker is not connected.',
   planning: 'The run has not started: the crew is still planning.',
+  warded: 'An esper seal bars this node. Suppress it, unravel it, or send its password (see Techno-arcana below).',
 };
 
 /** A node's own edge plus a complication waiting for the next hack check. */
@@ -130,6 +134,7 @@ export function Console({
     if (n.gm?.fired && !n.threat?.hostile) tags.push('FIRED');
     if (n.gm && isCountermeasure(n.type) && (n.gm.disarmed || !n.gm.armed)) tags.push('OFF');
     if (n.gm?.membersOnly) tags.push('MEMBERS');
+    if (n.ward && !n.ward.ended) tags.push(n.ward.suppressed ? 'WARD QUIET' : n.ward.kind === 'glyph' ? 'TRIGGER' : n.ward.kind ? n.ward.kind.toUpperCase() : 'AURA');
     const goal = view.objectives.find((o) => o.nodeId === n.id);
     if (goal) tags.push(goal.done ? 'GOAL DONE' : 'GOAL');
     if (n.edge && !n.unlocked) tags.push('EDGE');
@@ -200,6 +205,11 @@ export function Console({
           </select>
         ) : (
           <span className="chip">{ruleset.connections[view.connection].label}</span>
+        )}
+        {canAct && (
+          <button className="btn" title="Senses esper wards on every node you have found: triggers are located and illusions seen through" onClick={() => act({ type: 'detectMagic' })}>
+            <Icon name="special/search" /> {arcanaOf(ruleset).detect}
+          </button>
         )}
         <span className="spacer" />
         {gm && (
@@ -340,6 +350,13 @@ export function Console({
                   use: () => act({ type: 'useControl', nodeId: node.id }),
                   threat: (a) => check((c) => ({ type: 'threat', nodeId: node.id, act: a, check: c })),
                   help: () => act({ type: 'threatHelp', nodeId: node.id }),
+                  ward: {
+                    check: (purpose) => check((c) => ({ type: 'wardCheck', nodeId: node.id, purpose, check: c })),
+                    word: (text) => act({ type: 'wardWord', nodeId: node.id, text }),
+                    open: () => act({ type: 'knock', nodeId: node.id }),
+                    dispel: (slot, c) => act({ type: 'dispel', nodeId: node.id, slot, ...(c ? { check: c } : {}) }),
+                    gm: (patch) => act({ type: 'gmWard', nodeId: node.id, patch }),
+                  },
                   gmUnlock: (unlocked) => act({ type: 'gmUnlock', nodeId: node.id, unlocked }),
                   gmDiscover: (discovered) => act({ type: 'gmDiscover', nodeId: node.id, discovered }),
                   gmFire: () => act({ type: 'gmFire', nodeId: node.id }),
@@ -603,6 +620,7 @@ interface NodeActions {
   use(): void;
   threat(a: ThreatAction): (c: CheckInput) => void;
   help(): void;
+  ward: WardActions;
   gmUnlock(u: boolean): void;
   gmDiscover(d: boolean): void;
   gmFire(): void;
@@ -747,8 +765,23 @@ function NodePanel({
               ? BLOCK_TEXT.disconnected
               : gm && !node.gm?.discovered
                 ? BLOCK_TEXT['not-discovered']
-                : BLOCK_TEXT['parent-locked']}
+                : node.warded
+                  ? BLOCK_TEXT.warded
+                  : BLOCK_TEXT['parent-locked']}
         </p>
+      )}
+
+      {node.type !== 'threat' && !node.erased && !node.destroyed && (canAct || node.ward) && (
+        <WardPanel
+          ward={node.ward}
+          ruleset={ruleset}
+          canAct={canAct && !support}
+          gm={gm}
+          nodeName={node.name}
+          unravelModifiers={view.wardHack === 'kit' ? undefined : [{ id: NO_BLACK_HAT, label: 'Without Black Hat running (hacker\'s kit only)', dc: 0, mode: 'disadvantage' }]}
+          unravelPreset={view.wardHack === 'kit' ? undefined : [NO_BLACK_HAT]}
+          act={act.ward}
+        />
       )}
 
       {t && t.hostile && !node.destroyed && (

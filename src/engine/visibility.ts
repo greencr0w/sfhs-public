@@ -1,6 +1,9 @@
 import { getNode } from './encounter';
 import { attemptBlock, nodeDcNow, planningRules, revealCandidates, rivalDc, rivalPath, canRootOpen, canSearch, classOptions, daemonActive, dynamicHacking, goalMet, guardedIds, heatLimit, leadId, nodeState, objectiveLabel, objectivesOf, sweepDc } from './session';
 import { puzzleView } from './puzzle';
+import { wardHackMode } from './actions';
+import { wardView } from './arcana';
+import type { WardView } from './arcana';
 import type { PuzzleView } from './puzzle';
 import { getSetting } from './ruleset';
 import type { Ruleset, SituationModifier } from './ruleset';
@@ -56,6 +59,10 @@ export interface ViewNode {
   edge?: Boost;
   /** DC change from intel or complications. */
   dcMod?: number;
+  /** A ward on this node, once players know it is there (the GM always sees it, password included). */
+  ward?: WardView;
+  /** A barrier seal stops any hack here right now (players can tell: nothing gets through). */
+  warded?: boolean;
   gm?: GmNodeInfo;
 }
 
@@ -84,6 +91,8 @@ export interface View {
   connection: ConnectionType;
   hackers: HackerState[];
   canSearch: boolean;
+  /** How hand-hacking a ward works here (Esper Genesis setting; 'kit' elsewhere). */
+  wardHack: 'disadvantage' | 'blackhat' | 'kit';
   timeMode: 'rounds' | 'seconds';
   /** Situation modifiers the hacker can tick. */
   modifiers: SituationModifier[];
@@ -192,6 +201,9 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
         const block = attemptBlock(enc, session, n.id);
         v.puzzle = { ...puzzleView(n.puzzle, ns), workable: ns.discovered && (block === null || block === 'puzzle') };
       }
+      const wv = wardView(n, session, gm);
+      if (wv) v.ward = wv;
+      if (ns.discovered && attemptBlock(enc, session, n.id) === 'warded') v.warded = true;
       if (gm) {
         v.gm = {
           discovered: ns.discovered,
@@ -253,6 +265,7 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
     connection: session.connection,
     hackers: Object.values(session.hackers).map((h) => ({ ...h })),
     canSearch: canSearch(enc, session),
+    wardHack: wardHackMode(enc, ruleset),
     timeMode: timeSetting === 'seconds' ? 'seconds' : 'rounds',
     modifiers: ruleset.modifiers(enc),
     threatsAtTable: ruleset.settings.some((s) => s.key === 'threatsAtTable') && !!getSetting<boolean>(ruleset, enc, 'threatsAtTable'),
