@@ -56,7 +56,7 @@ The GM builds a computer network out of nodes; the players hack their way throug
 - **Heat and the sysadmin sweep.** Failed checks build heat; a sweep counts down from the start of the run. Either one puts the network on alert and sets off every armed alarm and trace. Anyone in the party, spectators included, can distract the sysadmin to buy time.
 - **Techno-arcana.** Esper powers can ward any node: a Magnetic Seal (DC +10), a System Lock (the DC becomes the esper's save DC), Programmed and Sensor Triggers that go off when the node opens, an Illusory Design hiding a node, and a homebrew negation lattice that no hack gets through. Players use Esper Sense, Investigation to find triggers, Lore to identify a ward, a hacker's kit (at disadvantage unless Black Hat is running) to hack it, the password, Lock Breaker, or Unravel Effect at the right rank. Try the **Esper Vault** template. The same wards work in the 5e lockpicking sim as spells; see [docs/arcana.md](docs/arcana.md).
 - **Templates and tutorial.** Start from a ready-made network (Personal Datapad, Corporate Office, Starship Systems, Military Black Site, ICE Gauntlet, Esper Vault, Data Heist: Vanta Biotech, or a showcase that uses every node type). The tutorial coaches a first-time GM through their first hack.
-- **Saving.** Autosave, the last 10 versions, export and import with validation. Signed-in GMs' networks sync to the server, and they can share networks as templates.
+- **Saving.** Autosave, the last 10 versions, export and import with validation. Signed-in GMs' networks sync to the server, and they can share networks as templates. Templates carry feature tags so you can see at a glance what each one uses.
 
 **For the players**
 - **Hacking.** Roll 1d20 or 2d20 with advantage or disadvantage, or type your own total. Situation modifiers (credentials, physical port, Master Hacker, rushing, poor relay and more) adjust the DC or the roll.
@@ -67,11 +67,12 @@ The GM builds a computer network out of nodes; the players hack their way throug
 **Online play**
 - **Rooms with a six-letter code.** The GM presses **Play online**; players choose **Join** and enter the code. Everyone sees changes live.
 - **Roles enforced by the server.** Spectators can watch, hackers can hack, only the GM uses GM controls. The server sends players only the filtered view and checks that hackers aim only at nodes they've found.
+- **Hidden DCs stay hidden.** When the GM hides DCs, any "N vs DC N" is stripped from the players' log too.
 - **Secret rolls** (the server rolls, players see only ACCESS GRANTED or DENIED) and **one check per round** (on by default).
 - **Accounts.** The GM account can be preset in the server settings; otherwise the first person to sign in becomes the admin. The admin can make player accounts with passwords ahead of the game, send invite links, and set or reset passwords.
 
 **Atmosphere**
-- Hacker-console look with circuit-trace links, a live SYSLOG, optional CRT, static and glitch effects, and Web Audio sound cues. All of it can be switched off, and there is a reduce-motion setting.
+- Hacker-console look with circuit-trace links, a live SYSLOG, optional CRT, static and glitch effects, a red frame that closes in while a trace runs, code rain on victory, and Web Audio sound cues. All of it can be switched off, and there is a reduce-motion setting.
 
 ## Screenshots
 
