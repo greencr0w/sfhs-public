@@ -2,8 +2,8 @@ import { readPuzzle } from './puzzle';
 import { COMPLICATIONS } from './complications';
 import { readWard } from './arcana';
 import { ENCOUNTER_FORMAT_VERSION, validateGraph } from './encounter';
-import { NODE_TYPES, OBJECTIVE_KINDS, REWARD_KINDS, TRAP_TRIGGERS, isCountermeasure } from './types';
-import type { Encounter, NetNode, NodeType, Objective, ObjectiveKind, Reward, RewardKind, TrapTrigger } from './types';
+import { CONTROL_EFFECT_KINDS, NODE_TYPES, OBJECTIVE_KINDS, REWARD_KINDS, TRAP_TRIGGERS, isCountermeasure } from './types';
+import type { ControlEffect, Encounter, NetNode, NodeType, Objective, ObjectiveKind, Reward, RewardKind, TrapTrigger } from './types';
 
 export const EXPORT_KIND_ENCOUNTER = 'eghs-encounter';
 export const EXPORT_KIND_LIBRARY = 'eghs-library';
@@ -101,7 +101,25 @@ function readNode(raw: unknown, i: number): NetNode {
     ...(Array.isArray(raw.extraParentIds) && raw.extraParentIds.length
       ? { extraParentIds: raw.extraParentIds.map((g, j) => str(g, `${at} route ${j + 2}`)) }
       : {}),
+    ...(Array.isArray(raw.hiddenRoutes) && raw.hiddenRoutes.length
+      ? { hiddenRoutes: raw.hiddenRoutes.map((g, j) => str(g, `${at} secret route ${j + 1}`)) }
+      : {}),
+    ...(Array.isArray(raw.requires) && raw.requires.length ? { requires: raw.requires.map((g, j) => str(g, `${at} requires ${j + 1}`)) } : {}),
+    ...(raw.lockoutScope === 'section' ? { lockoutScope: 'section' as const } : {}),
+    ...readEffects(raw.effects, at),
   };
+}
+
+function readEffects(raw: unknown, at: string): { effects?: ControlEffect[] } {
+  if (!Array.isArray(raw)) return {};
+  const list: ControlEffect[] = [];
+  raw.forEach((e, j) => {
+    if (!isObj(e)) throw new ImportError(`${at} effect ${j + 1} is not an object`);
+    const kind = str(e.kind, `${at} effect ${j + 1} kind`);
+    if (!(CONTROL_EFFECT_KINDS as readonly string[]).includes(kind)) throw new ImportError(`${at} effect ${j + 1} has unknown kind "${kind}"`);
+    list.push({ kind: kind as ControlEffect['kind'], nodeId: str(e.nodeId, `${at} effect ${j + 1} node`) });
+  });
+  return list.length ? { effects: list } : {};
 }
 
 /** Upgrades an older encounter object to the current format. Add a step per version. */
@@ -163,6 +181,7 @@ function readGoal(m: Record<string, unknown>): Partial<Encounter> {
   if (sweep) out.sweepRounds = sweep;
   const dc = count(m.sweepDc, 40);
   if (dc) out.sweepDc = dc;
+  if (m.resecure === true) out.resecure = true;
   return { ...out, ...readExtras(m) };
 }
 

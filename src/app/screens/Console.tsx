@@ -29,10 +29,14 @@ const BLOCK_TEXT: Record<string, string> = {
   'parent-locked': 'Something above this node is still locked. Open any one route in to reach it.',
   puzzle: 'Solve the puzzle to get in.',
   'locked-out': 'The terminal is locked out.',
+  'locked-out-section': 'A lockout has frozen this part of the network.',
+  'requires-open': 'This node needs other nodes open first.',
   disconnected: 'This hacker is not connected.',
   planning: 'The run has not started: the crew is still planning.',
   warded: 'An esper seal bars this node. Suppress it, unravel it, or send its password (see Techno-arcana below).',
 };
+
+const EFFECT_VERB: Record<string, string> = { open: 'opens', disarm: 'switches off', reveal: 'reveals', lock: 'locks' };
 
 /** A node's own edge plus a complication waiting for the next hack check. */
 function nodeBoost(view: View, node: ViewNode) {
@@ -135,6 +139,8 @@ export function Console({
     if (n.gm?.fired && !n.threat?.hostile) tags.push('FIRED');
     if (n.gm && isCountermeasure(n.type) && (n.gm.disarmed || !n.gm.armed)) tags.push('OFF');
     if (n.gm?.membersOnly) tags.push('MEMBERS');
+    if (!n.unlocked && n.requires?.some((r) => !view.nodes.find((x) => x.id === r)?.unlocked)) tags.push('NEEDS KEYS');
+    if (view.lockout?.section?.includes(n.id) && !n.unlocked) (tags.push('FROZEN'), (tone ??= 'warn'));
     if (n.ward && !n.ward.ended) tags.push(n.ward.suppressed ? 'WARD QUIET' : n.ward.kind === 'glyph' ? 'TRIGGER' : n.ward.kind ? n.ward.kind.toUpperCase() : 'AURA');
     const goal = view.objectives.find((o) => o.nodeId === n.id);
     if (goal) tags.push(goal.done ? 'GOAL DONE' : 'GOAL');
@@ -148,6 +154,7 @@ export function Console({
       tier: n.tier,
       parentId: n.parentId,
       extraParentIds: n.extraParentIds,
+      secretRouteIds: n.gm?.secretRoutes?.filter((r) => !r.found).map((r) => r.parentId),
       position: n.position,
       dc: n.type === 'entry' ? undefined : n.dc,
       open: n.unlocked,
@@ -347,6 +354,7 @@ export function Console({
                   hack: check((c) => ({ type: 'hack', nodeId: node.id, check: c })),
                   assist: check((c) => ({ type: 'assist', check: c })),
                   password: (text) => act({ type: 'password', nodeId: node.id, text }),
+                  gmRoute: (parentId, found) => act({ type: 'gmRoute', nodeId: node.id, parentId, found }),
                   solve: (answer) => act({ type: 'solvePuzzle', nodeId: node.id, answer }),
                   rootOpen: () => act({ type: 'rootOpen', nodeId: node.id }),
                   spot: check((c) => ({ type: 'spotDecoy', nodeId: node.id, check: c })),
@@ -490,7 +498,7 @@ function Alerts({
       )}
       {view.lockout && (
         <div className="alert alert--danger" role="alert">
-          <strong>LOCKOUT</strong> {view.lockout.nodeName} has frozen the terminal.
+          <strong>LOCKOUT</strong> {view.lockout.nodeName} has frozen {view.lockout.section ? 'its section of the network. Nodes elsewhere can still be hacked' : 'the terminal'}.
           {canAct && <details>
             <summary>Bypass by hand</summary>
             <CheckForm ruleset={ruleset} title="Bypass lockout" check={ruleset.checks.lockoutBypass} dc={view.lockout.dc} onSubmit={act.lockoutBypass} />
@@ -590,8 +598,9 @@ function Alerts({
   );
 }
 
-function PasswordForm({ onTry }: { onTry(pw: string): void }) {
+function PasswordForm({ onTry, known }: { onTry(pw: string): void; known?: string[] }) {
   return (
+    <>
     <form
       className="inline-form"
       onSubmit={(e) => {
@@ -604,6 +613,17 @@ function PasswordForm({ onTry }: { onTry(pw: string): void }) {
       <input name="pw" placeholder="Enter password" aria-label="Password" autoComplete="off" />
       <button className="btn">Try</button>
     </form>
+    {!!known?.length && (
+      <div className="btn-row known-passwords">
+        <span className="hint">Known passwords:</span>
+        {known.map((k) => (
+          <button key={k} type="button" className="btn" onClick={() => onTry(k)} title={`Try "${k}" here`}>
+            {k}
+          </button>
+        ))}
+      </div>
+    )}
+    </>
   );
 }
 
@@ -626,6 +646,7 @@ interface NodeActions {
   ward: WardActions;
   gmUnlock(u: boolean): void;
   gmDiscover(d: boolean): void;
+  gmRoute(parentId: string, found: boolean): void;
   gmFire(): void;
   gmArm(a: boolean): void;
   gmThreat(p: { hostile?: boolean; gmHp?: number | null; integrity?: number }): void;
@@ -755,22 +776,24 @@ function NodePanel({
             boost={nodeBoost(view, node)}
             timing={view.timingBar ? { dc: node.dc } : null}
           />
-          <PasswordForm onTry={act.password} />
+          <PasswordForm onTry={act.password} known={view.knownPasswords} />
         </>
       )}
-      {canAct && !node.hackable && !support && node.puzzle?.workable && !node.puzzle.solved && <PasswordForm onTry={act.password} />}
+      {canAct && !node.hackable && !support && node.puzzle?.workable && !node.puzzle.solved && <PasswordForm onTry={act.password} known={view.knownPasswords} />}
 
       {!node.unlocked && !node.hackable && !node.rootOpenable && !node.erased && !node.destroyed && node.type !== 'threat' && !node.puzzle?.workable && (
         <p className="hint">
-          {view.lockout
-            ? BLOCK_TEXT['locked-out']
+          {view.lockout && (!view.lockout.section || view.lockout.section.includes(node.id))
+            ? BLOCK_TEXT[view.lockout.section ? 'locked-out-section' : 'locked-out']
             : hacker && hacker.status !== 'connected'
               ? BLOCK_TEXT.disconnected
               : gm && !node.gm?.discovered
                 ? BLOCK_TEXT['not-discovered']
                 : node.warded
                   ? BLOCK_TEXT.warded
-                  : BLOCK_TEXT['parent-locked']}
+                  : node.requires?.some((r) => !view.nodes.find((x) => x.id === r)?.unlocked)
+                    ? `${BLOCK_TEXT['requires-open']} Still locked: ${node.requires.filter((r) => !view.nodes.find((x) => x.id === r)?.unlocked).map(nameOf).join(', ')}.`
+                    : BLOCK_TEXT['parent-locked']}
         </p>
       )}
 
@@ -839,6 +862,19 @@ function NodePanel({
             {node.gm.password ? ` · password "${node.gm.password}"` : ''}
             {node.gm.decoyOf ? ` · DECOY from ${node.gm.decoyOf}` : ''}
           </p>
+          {node.gm.effects?.length ? (
+            <p className="hint">Operating it: {node.gm.effects.map((e) => `${EFFECT_VERB[e.kind]} ${nameOf(e.nodeId)}`).join(', ')}</p>
+          ) : null}
+          {node.gm.secretRoutes?.map((r) => (
+            <div key={r.parentId} className="btn-row">
+              <span className="hint">
+                Secret route from {nameOf(r.parentId)}: {r.found ? 'found' : 'not found yet'}
+              </span>
+              <button className="btn" onClick={() => act.gmRoute(r.parentId, !r.found)}>
+                {r.found ? 'Hide it again' : 'Reveal it'}
+              </button>
+            </div>
+          ))}
           {isCountermeasure(node.type) && (
             <p className="hint">
               Trigger: {node.gm.trigger} · guards {node.gm.guards.map(nameOf).join(', ') || 'nothing'} ·{' '}

@@ -1,5 +1,5 @@
-import { getNode } from './encounter';
-import { attemptBlock, nodeDcNow, planningRules, revealCandidates, rivalDc, rivalPath, canRootOpen, canSearch, classOptions, daemonActive, dynamicHacking, goalMet, guardedIds, heatLimit, leadId, nodeState, objectiveLabel, objectivesOf, sweepDc } from './session';
+import { getNode, isSecretRoute, parentsOf, routeKey } from './encounter';
+import { attemptBlock, liveParents, lockoutSection, nodeDcNow, planningRules, revealCandidates, rivalDc, rivalPath, canRootOpen, canSearch, classOptions, daemonActive, dynamicHacking, goalMet, guardedIds, heatLimit, leadId, nodeState, objectiveLabel, objectivesOf, sweepDc } from './session';
 import { puzzleView } from './puzzle';
 import { wardHackMode } from './actions';
 import { wardView } from './arcana';
@@ -8,7 +8,7 @@ import type { PuzzleView } from './puzzle';
 import { getSetting } from './ruleset';
 import type { Ruleset, SituationModifier } from './ruleset';
 import { isCountermeasure } from './types';
-import type { Boost, ConnectionType, Countdown, Reward, Encounter, HackerState, LogEntry, NetNode, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
+import type { Boost, ControlEffect, ConnectionType, Countdown, Reward, Encounter, HackerState, LogEntry, NetNode, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
 
 /** GM-only facts about a node. Never present in a player's view. */
 export interface GmNodeInfo {
@@ -27,6 +27,10 @@ export interface GmNodeInfo {
   content: string;
   /** The whole puzzle, answer included. */
   puzzle?: Puzzle;
+  /** Secret routes into this node: parent id and whether the hackers have found it. */
+  secretRoutes?: { parentId: string; found: boolean }[];
+  /** Control effects on other nodes. */
+  effects?: ControlEffect[];
 }
 
 /** One node as a viewer may see it. */
@@ -43,8 +47,10 @@ export interface ViewNode {
   unlocked: boolean;
   /** Parent, only if the parent is also visible. */
   parentId: string | null;
-  /** Other visible routes in (converging routes). Omitted when none. */
+  /** Other visible routes in (converging routes). Omitted when none. Secret routes only once found (the GM sees all). */
   extraParentIds?: string[];
+  /** Nodes that must be open before this one can be attempted (only those this viewer can see). */
+  requires?: string[];
   position: Position;
   /** True if the hacker could attempt it now. */
   hackable: boolean;
@@ -85,7 +91,7 @@ export interface View {
   root: boolean;
   rank: 'visitor' | 'member';
   daemonActive: boolean;
-  lockout: { nodeName: string; dc?: number } | null;
+  lockout: { nodeName: string; dc?: number; /** Section lockout: only these nodes are frozen. */ section?: string[] } | null;
   trace: ViewCountdown | null;
   purge: (ViewCountdown & { copyUsed: boolean }) | null;
   copied: { id: string; name: string; content: string }[];
@@ -133,6 +139,8 @@ export interface View {
   /** A complication waiting for the next hack check. */
   nextCheck: Boost | null;
   /** The rival hacker. Players see where they are only once that node is known. */
+  /** Passwords the hackers have used successfully, to try elsewhere. */
+  knownPasswords?: string[];
   rival: { name: string; steps: number; stepsLeft: number; won: boolean; stalled: number; dc: number; at?: string; targetName?: string } | null;
 }
 
@@ -193,7 +201,8 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
         variant: n.type === 'alarm' && !gm ? null : n.variant,
         unlocked: ns.unlocked,
         parentId: n.parentId && visible.has(n.parentId) ? n.parentId : null,
-        ...extraRoutes(n, visible),
+        ...extraRoutes(n, visible, gm ? undefined : session),
+        ...((n.requires ?? []).some((r) => visible.has(r)) ? { requires: n.requires!.filter((r) => visible.has(r)) } : {}),
         position: { ...n.position },
         hackable: ns.discovered && attemptBlock(enc, session, n.id) === null,
         skill: n.type === 'skill' ? n.skill : null,
@@ -230,6 +239,10 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
           guards: isCountermeasure(n.type) ? guardedIds(enc, n) : [],
           content: n.content,
           ...(n.puzzle ? { puzzle: structuredClone(n.puzzle) } : {}),
+          ...(n.hiddenRoutes?.some((p) => isSecretRoute(n, p))
+            ? { secretRoutes: n.hiddenRoutes.filter((p) => isSecretRoute(n, p)).map((p) => ({ parentId: p, found: !!session.routesFound?.includes(routeKey(p, n.id)) })) }
+            : {}),
+          ...(n.effects?.length ? { effects: n.effects.map((e) => ({ ...e })) } : {}),
         };
         if (!ns.discovered) v.hackable = false;
       }
@@ -267,7 +280,14 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
     root: session.root,
     rank: session.rank,
     daemonActive: daemonActive(enc, session),
-    lockout: lockNode ? { nodeName: lockNode.name, ...(showDcs ? { dc: ruleset.nodeDc(lockNode, ctx) } : {}) } : null,
+    lockout: lockNode
+      ? {
+          nodeName: lockNode.name,
+          ...(showDcs ? { dc: ruleset.nodeDc(lockNode, ctx) } : {}),
+          ...(lockNode.lockoutScope === 'section' ? { section: [...lockoutSection(enc, lockNode)].filter((id) => visible.has(id)) } : {}),
+        }
+      : null,
+    ...(session.knownPasswords?.length ? { knownPasswords: [...session.knownPasswords] } : {}),
     trace: countdown(session.trace),
     purge: session.purge ? { ...countdown(session.purge)!, copyUsed: session.purge.copyUsed } : null,
     copied: session.copied.map((id) => {
@@ -356,8 +376,9 @@ export function playerView(enc: Encounter, session: Session, ruleset: Ruleset, o
   return buildView(enc, session, ruleset, { gm: false, secretRolls: opts.secretRolls });
 }
 
-/** A node's other routes in that this viewer can see. */
-function extraRoutes(n: NetNode, visible: Set<string>): { extraParentIds?: string[] } {
-  const extra = (n.extraParentIds ?? []).filter((p) => p !== n.parentId && visible.has(p));
+/** A node's other routes in that this viewer can see. Players don't see secret routes until found. */
+function extraRoutes(n: NetNode, visible: Set<string>, player?: Session): { extraParentIds?: string[] } {
+  const live = player ? liveParents(n, player) : parentsOf(n);
+  const extra = (n.extraParentIds ?? []).filter((p) => p !== n.parentId && visible.has(p) && live.includes(p));
   return extra.length ? { extraParentIds: extra } : {};
 }

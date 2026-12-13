@@ -50,6 +50,7 @@ export type Action =
   | { type: 'nextRound' }
   | { type: 'gmUnlock'; nodeId: string; unlocked: boolean }
   | { type: 'gmDiscover'; nodeId: string; discovered: boolean }
+  | { type: 'gmRoute'; nodeId: string; parentId: string; found: boolean }
   | { type: 'gmFire'; nodeId: string }
   | { type: 'gmArm'; nodeId: string; armed: boolean }
   | { type: 'gmThreat'; nodeId: string; patch: Partial<ThreatState> }
@@ -295,6 +296,8 @@ function run(enc: Encounter, session: Session, rs: Ruleset, action: Action, ctx:
       return S.nextRound(enc, session, rs, o);
     case 'gmUnlock':
       return S.gmSetUnlocked(enc, session, rs, action.nodeId, !!action.unlocked);
+    case 'gmRoute':
+      return S.gmSetRouteFound(enc, session, rs, action.nodeId, String(action.parentId), !!action.found);
     case 'gmDiscover':
       return S.gmSetDiscovered(enc, session, rs, action.nodeId, !!action.discovered);
     case 'gmFire':

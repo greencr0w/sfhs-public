@@ -101,6 +101,14 @@ export function parentsOf(node: NetNode | undefined): string[] {
   return [node.parentId, ...new Set(extra)];
 }
 
+/** Key for one route, as kept in Session.routesFound. */
+export const routeKey = (parentId: string, childId: string) => `${parentId}>${childId}`;
+
+/** A secret back door: an extra route marked hidden. The main parent is never secret. */
+export function isSecretRoute(node: NetNode, parentId: string): boolean {
+  return parentId !== node.parentId && !!node.hiddenRoutes?.includes(parentId);
+}
+
 /** Nodes that hang off this one, by their main parent or an extra route. */
 export function childrenOf(enc: Encounter, id: string): NetNode[] {
   return enc.nodes.filter((n) => n.parentId === id || !!n.extraParentIds?.includes(id));
@@ -171,9 +179,32 @@ export function updateNode(enc: Encounter, id: string, patch: NodePatch): Encoun
 }
 
 function withParents(n: NetNode, parents: string[]): NetNode {
-  const { extraParentIds: _old, ...rest } = n;
+  const { extraParentIds: _old, hiddenRoutes: oldHidden, ...rest } = n;
   const [main = null, ...extra] = parents;
-  return extra.length ? { ...rest, parentId: main, extraParentIds: extra } : { ...rest, parentId: main };
+  const hidden = (oldHidden ?? []).filter((p) => extra.includes(p));
+  return {
+    ...rest,
+    parentId: main,
+    ...(extra.length ? { extraParentIds: extra } : {}),
+    ...(hidden.length ? { hiddenRoutes: hidden } : {}),
+  };
+}
+
+/** Marks an extra route as a secret back door (or not). The main parent can't be secret. */
+export function setRouteSecret(enc: Encounter, id: string, parentId: string, secret: boolean): Encounter {
+  const node = getNode(enc, id);
+  if (!node) throw new Error(`No node ${id}`);
+  if (!parentsOf(node).slice(1).includes(parentId)) throw new Error('Only an extra route in can be secret');
+  const cur = (node.hiddenRoutes ?? []).filter((p) => p !== parentId);
+  const next = secret ? [...cur, parentId] : cur;
+  return touch(
+    enc,
+    enc.nodes.map((n) => {
+      if (n.id !== id) return n;
+      const { hiddenRoutes: _h, ...rest } = n;
+      return next.length ? { ...rest, hiddenRoutes: next } : rest;
+    }),
+  );
 }
 
 function checkLink(enc: Encounter, id: string, parentId: string): NetNode {
@@ -250,7 +281,10 @@ export function deleteNode(enc: Encounter, id: string): Encounter {
         const left = parents.filter((p) => p !== id);
         // A child keeps its other routes; one left with none hangs off Entry.
         const next = parents.length && !left.length ? [entryId] : left;
-        return { ...withParents(n, next), guards: n.guards.filter((g) => g !== id) };
+        const out: NetNode = { ...withParents(n, next), guards: n.guards.filter((g) => g !== id) };
+        if (n.requires) out.requires = n.requires.filter((g) => g !== id);
+        if (n.effects) out.effects = n.effects.filter((e) => e.nodeId !== id);
+        return out;
       }),
   );
 }
@@ -284,6 +318,11 @@ export function validateGraph(enc: Encounter, ruleset?: Ruleset): string[] {
     else if (entries[0] && !isAncestor(enc, entries[0].id, n.id)) problems.push(`"${n.name}" is not connected to Entry`);
     if (!Number.isInteger(n.tier) || n.tier < 0 || n.tier > 10) problems.push(`"${n.name}" has tier ${n.tier}; use 0 to 10`);
     for (const g of n.guards) if (!ids.has(g)) problems.push(`"${n.name}" guards a missing node`);
+    for (const g of n.requires ?? []) {
+      if (!ids.has(g)) problems.push(`"${n.name}" needs a missing node`);
+      else if (g === n.id) problems.push(`"${n.name}" needs itself open`);
+    }
+    for (const e of n.effects ?? []) if (!ids.has(e.nodeId)) problems.push(`"${n.name}" has an effect on a missing node`);
     if (n.puzzle) {
       if (isCountermeasure(n.type)) problems.push(`"${n.name}" is a countermeasure; puzzles go on other nodes`);
       for (const p of puzzleProblems(n.puzzle)) problems.push(`"${n.name}" puzzle: ${p}`);

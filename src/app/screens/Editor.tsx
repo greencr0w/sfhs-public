@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { NODE_CATEGORY, addNode, deleteNode, exportEncounter, getNode, isCountermeasure, moveNode, addRoute, makeMainRoute, removeRoute, setParent, updateNode, validateGraph } from '../../engine';
+import { NODE_CATEGORY, addNode, deleteNode, exportEncounter, getNode, isCountermeasure, moveNode, addRoute, makeMainRoute, removeRoute, setParent, setRouteSecret, updateNode, validateGraph } from '../../engine';
 import type { Encounter, NodeType, Ruleset } from '../../engine';
 import { EncounterSettings, NodeInspector } from '../components/Inspector';
 import { NetworkMap } from '../components/NetworkMap';
@@ -33,6 +33,7 @@ export function Editor({ encounter, ruleset }: { encounter: Encounter; ruleset: 
         tier: n.tier,
         parentId: n.parentId,
         extraParentIds: n.extraParentIds,
+        secretRouteIds: n.hiddenRoutes,
         position: n.position,
         dc: n.type === 'entry' ? undefined : ruleset.nodeDc(n, { encounter }),
         open: !n.locked || n.type === 'entry',
@@ -43,6 +44,9 @@ export function Editor({ encounter, ruleset }: { encounter: Encounter; ruleset: 
           ...(encounter.objectives?.some((o) => o.nodeId === n.id) ? ['GOAL'] : []),
           ...(n.membersOnly ? ['MEMBERS'] : []),
           ...(n.password ? ['PW'] : []),
+          ...(n.requires?.length ? [`NEEDS ${n.requires.length}`] : []),
+          ...(n.effects?.length ? ['EFFECTS'] : []),
+          ...(n.type === 'lockout' && n.lockoutScope === 'section' ? ['SECTION'] : []),
           ...(n.ward ? [n.ward.kind === 'glyph' ? 'TRIGGER' : n.ward.kind.toUpperCase()] : []),
           ...(isCountermeasure(n.type) && !n.armed ? ['OFF'] : []),
         ],
@@ -149,7 +153,15 @@ export function Editor({ encounter, ruleset }: { encounter: Encounter; ruleset: 
               ruleset={ruleset}
               onChange={(patch) => apply((e) => updateNode(e, node.id, patch))}
               onRoute={(op, parent) =>
-                apply((e) => (op === 'add' ? addRoute(e, node.id, parent) : op === 'remove' ? removeRoute(e, node.id, parent) : makeMainRoute(e, node.id, parent)))
+                apply((e) =>
+                  op === 'add'
+                    ? addRoute(e, node.id, parent)
+                    : op === 'remove'
+                      ? removeRoute(e, node.id, parent)
+                      : op === 'main'
+                        ? makeMainRoute(e, node.id, parent)
+                        : setRouteSecret(e, node.id, parent, op === 'secret'),
+                )
               }
               onEncounterChange={(patch) => apply((e) => ({ ...e, ...patch, updatedAt: new Date().toISOString() }))}
               onDelete={() => {

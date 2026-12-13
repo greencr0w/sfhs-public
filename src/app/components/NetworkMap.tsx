@@ -15,6 +15,8 @@ export interface MapItem {
   parentId: string | null;
   /** Other routes in (converging routes): more parents drawn as extra traces. */
   extraParentIds?: string[];
+  /** Secret routes (parent ids): drawn faint, like nodes hidden from players. */
+  secretRouteIds?: string[];
   position: XY;
   dc?: number;
   /** Open in play, or "starts unlocked" in the editor. */
@@ -166,7 +168,7 @@ function MapInner({ items, selectedId, onSelect, editable = false, onMove, onLin
           source: p,
           target: i.id,
           type: 'trace' as const,
-          data: { open: i.open, hidden: !!i.hiddenFromPlayers, extra: k > 0 },
+          data: { open: i.open, hidden: !!i.hiddenFromPlayers || !!i.secretRouteIds?.includes(p), extra: k > 0 },
           selectable: false,
           deletable: false,
         })),
