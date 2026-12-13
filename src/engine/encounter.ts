@@ -94,19 +94,28 @@ export function entryNode(enc: Encounter): NetNode {
   return e;
 }
 
-export function childrenOf(enc: Encounter, id: string): NetNode[] {
-  return enc.nodes.filter((n) => n.parentId === id);
+/** Every parent of a node: the main one first, then any extra routes in. */
+export function parentsOf(node: NetNode | undefined): string[] {
+  if (!node?.parentId) return [];
+  const extra = (node.extraParentIds ?? []).filter((p) => p !== node.parentId);
+  return [node.parentId, ...new Set(extra)];
 }
 
-/** True if `ancestorId` is `id` or one of its ancestors. */
+/** Nodes that hang off this one, by their main parent or an extra route. */
+export function childrenOf(enc: Encounter, id: string): NetNode[] {
+  return enc.nodes.filter((n) => n.parentId === id || !!n.extraParentIds?.includes(id));
+}
+
+/** True if `ancestorId` is `id` or above it on any route. */
 export function isAncestor(enc: Encounter, ancestorId: string, id: string): boolean {
-  let cur: string | null = id;
+  const stack = [id];
   const seen = new Set<string>();
-  while (cur) {
+  while (stack.length) {
+    const cur = stack.pop()!;
     if (cur === ancestorId) return true;
-    if (seen.has(cur)) return false;
+    if (seen.has(cur)) continue;
     seen.add(cur);
-    cur = getNode(enc, cur)?.parentId ?? null;
+    stack.push(...parentsOf(getNode(enc, cur)));
   }
   return false;
 }
@@ -145,7 +154,7 @@ export function freeSpot(enc: Encounter, near: Position): Position {
   return { x: near.x, y };
 }
 
-export type NodePatch = Partial<Omit<NetNode, 'id' | 'parentId'>>;
+export type NodePatch = Partial<Omit<NetNode, 'id' | 'parentId' | 'extraParentIds'>>;
 
 export function updateNode(enc: Encounter, id: string, patch: NodePatch): Encounter {
   if (!getNode(enc, id)) throw new Error(`No node ${id}`);
@@ -161,16 +170,64 @@ export function updateNode(enc: Encounter, id: string, patch: NodePatch): Encoun
   );
 }
 
-/** Sets a node's single parent. Refuses loops and re-parenting Entry. */
-export function setParent(enc: Encounter, id: string, parentId: string): Encounter {
+function withParents(n: NetNode, parents: string[]): NetNode {
+  const { extraParentIds: _old, ...rest } = n;
+  const [main = null, ...extra] = parents;
+  return extra.length ? { ...rest, parentId: main, extraParentIds: extra } : { ...rest, parentId: main };
+}
+
+function checkLink(enc: Encounter, id: string, parentId: string): NetNode {
   const node = getNode(enc, id);
   if (!node) throw new Error(`No node ${id}`);
   if (node.type === 'entry') throw new Error('Entry has no parent');
   if (!getNode(enc, parentId)) throw new Error(`No node ${parentId}`);
   if (isAncestor(enc, id, parentId)) throw new Error('That link would make a loop');
+  return node;
+}
+
+/** Sets a node's main parent. Its extra routes stay. Refuses loops and re-parenting Entry. */
+export function setParent(enc: Encounter, id: string, parentId: string): Encounter {
+  const node = checkLink(enc, id, parentId);
+  const extra = parentsOf(node).slice(1).filter((p) => p !== parentId);
   return touch(
     enc,
-    enc.nodes.map((n) => (n.id === id ? { ...n, parentId } : n)),
+    enc.nodes.map((n) => (n.id === id ? withParents(n, [parentId, ...extra]) : n)),
+  );
+}
+
+/** Adds another route into a node: it also hangs off `parentId`. */
+export function addRoute(enc: Encounter, id: string, parentId: string): Encounter {
+  const node = checkLink(enc, id, parentId);
+  const parents = parentsOf(node);
+  if (parents.includes(parentId)) throw new Error('That route is already there');
+  return touch(
+    enc,
+    enc.nodes.map((n) => (n.id === id ? withParents(n, [...parents, parentId]) : n)),
+  );
+}
+
+/** Removes one route into a node. If it was the main parent, the next route becomes main. Refuses the last route. */
+export function removeRoute(enc: Encounter, id: string, parentId: string): Encounter {
+  const node = getNode(enc, id);
+  if (!node) throw new Error(`No node ${id}`);
+  const parents = parentsOf(node);
+  if (!parents.includes(parentId)) return enc;
+  if (parents.length === 1) throw new Error('A node needs at least one route in');
+  return touch(
+    enc,
+    enc.nodes.map((n) => (n.id === id ? withParents(n, parents.filter((p) => p !== parentId)) : n)),
+  );
+}
+
+/** Makes one of a node's routes its main parent. */
+export function makeMainRoute(enc: Encounter, id: string, parentId: string): Encounter {
+  const node = getNode(enc, id);
+  if (!node) throw new Error(`No node ${id}`);
+  const parents = parentsOf(node);
+  if (!parents.includes(parentId) || parents[0] === parentId) return enc;
+  return touch(
+    enc,
+    enc.nodes.map((n) => (n.id === id ? withParents(n, [parentId, ...parents.filter((p) => p !== parentId)]) : n)),
   );
 }
 
@@ -188,11 +245,13 @@ export function deleteNode(enc: Encounter, id: string): Encounter {
     enc,
     enc.nodes
       .filter((n) => n.id !== id)
-      .map((n) => ({
-        ...n,
-        parentId: n.parentId === id ? entryId : n.parentId,
-        guards: n.guards.filter((g) => g !== id),
-      })),
+      .map((n) => {
+        const parents = parentsOf(n);
+        const left = parents.filter((p) => p !== id);
+        // A child keeps its other routes; one left with none hangs off Entry.
+        const next = parents.length && !left.length ? [entryId] : left;
+        return { ...withParents(n, next), guards: n.guards.filter((g) => g !== id) };
+      }),
   );
 }
 
@@ -220,7 +279,8 @@ export function validateGraph(enc: Encounter, ruleset?: Ruleset): string[] {
       continue;
     }
     if (n.parentId === null) problems.push(`"${n.name}" has no parent`);
-    else if (!ids.has(n.parentId)) problems.push(`"${n.name}" has a missing parent`);
+    else if (parentsOf(n).some((p) => !ids.has(p))) problems.push(`"${n.name}" has a missing parent`);
+    else if (parentsOf(n).includes(n.id) || parentsOf(n).some((p) => isAncestor(enc, n.id, p))) problems.push(`"${n.name}" is in a loop`);
     else if (entries[0] && !isAncestor(enc, entries[0].id, n.id)) problems.push(`"${n.name}" is not connected to Entry`);
     if (!Number.isInteger(n.tier) || n.tier < 0 || n.tier > 10) problems.push(`"${n.name}" has tier ${n.tier}; use 0 to 10`);
     for (const g of n.guards) if (!ids.has(g)) problems.push(`"${n.name}" guards a missing node`);

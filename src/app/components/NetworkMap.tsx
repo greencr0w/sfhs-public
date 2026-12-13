@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Background, BackgroundVariant, Controls, Handle, Position, ReactFlow, ReactFlowProvider, getSmoothStepPath } from '@xyflow/react';
 import type { Connection, Edge, EdgeProps, Node, NodeChangeset, NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
@@ -13,6 +13,8 @@ export interface MapItem {
   name: string;
   tier: number;
   parentId: string | null;
+  /** Other routes in (converging routes): more parents drawn as extra traces. */
+  extraParentIds?: string[];
   position: XY;
   dc?: number;
   /** Open in play, or "starts unlocked" in the editor. */
@@ -82,11 +84,13 @@ function NetNodeView({ data, selected }: NodeProps<FlowNode>) {
   );
 }
 
-type TraceEdge = Edge<{ open: boolean; hidden: boolean }, 'trace'>;
+type TraceEdge = Edge<{ open: boolean; hidden: boolean; extra?: boolean }, 'trace'>;
 
 /** A right-angled circuit trace: dim and gated while the child is locked, live data packets once it is open. */
 function TraceEdgeView({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<TraceEdge>) {
-  const [path] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 0, offset: 18 });
+  // A second route in bends just above its target, so it doesn't run along another node's row of children.
+  const centerY = data?.extra && targetY - sourceY > 60 ? targetY - 26 : undefined;
+  const [path] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 0, offset: 18, centerY });
   const open = data?.open ?? false;
   return (
     <g className={`trace ${open ? 'trace--open' : 'trace--locked'}${data?.hidden ? ' trace--hidden' : ''}`}>
@@ -115,8 +119,8 @@ export interface NetworkMapProps {
   onSelect(id: string | null): void;
   editable?: boolean;
   onMove?(id: string, pos: XY): void;
-  /** Editor: dragging from parent to child sets the child's parent. */
-  onLink?(childId: string, parentId: string): void;
+  /** Editor: dragging from parent to child sets the child's parent (with Shift held: adds another route in). */
+  onLink?(childId: string, parentId: string, addRoute: boolean): void;
   onDelete?(id: string): void;
   snap?: boolean;
 }
@@ -139,19 +143,34 @@ function MapInner({ items, selectedId, onSelect, editable = false, onMove, onLin
     setNodes(toFlow(items, selectedId, editable));
   }, [items, selectedId, editable]);
 
+  // Shift held while dragging a link adds a route instead of changing the parent.
+  const shift = useRef(false);
+  useEffect(() => {
+    if (!editable) return;
+    const on = (e: KeyboardEvent) => (shift.current = e.shiftKey);
+    window.addEventListener('keydown', on);
+    window.addEventListener('keyup', on);
+    return () => {
+      window.removeEventListener('keydown', on);
+      window.removeEventListener('keyup', on);
+    };
+  }, [editable]);
+
   const edges: TraceEdge[] = useMemo(() => {
     const ids = new Set(items.map((i) => i.id));
-    return items
-      .filter((i) => i.parentId && ids.has(i.parentId))
-      .map((i) => ({
-        id: `${i.parentId}->${i.id}`,
-        source: i.parentId!,
-        target: i.id,
-        type: 'trace' as const,
-        data: { open: i.open, hidden: !!i.hiddenFromPlayers },
-        selectable: false,
-        deletable: false,
-      }));
+    return items.flatMap((i) =>
+      [i.parentId, ...(i.extraParentIds ?? [])]
+        .filter((p, k, all): p is string => !!p && ids.has(p) && all.indexOf(p) === k)
+        .map((p, k) => ({
+          id: `${p}->${i.id}`,
+          source: p,
+          target: i.id,
+          type: 'trace' as const,
+          data: { open: i.open, hidden: !!i.hiddenFromPlayers, extra: k > 0 },
+          selectable: false,
+          deletable: false,
+        })),
+    );
   }, [items]);
 
   return (
@@ -164,7 +183,7 @@ function MapInner({ items, selectedId, onSelect, editable = false, onMove, onLin
       onNodeClick={(_, n) => onSelect(n.id)}
       onPaneClick={() => onSelect(null)}
       onNodeDragStop={(_, n) => onMove?.(n.id, { x: Math.round(n.position.x), y: Math.round(n.position.y) })}
-      onConnect={(c: Connection) => c.source && c.target && onLink?.(c.target, c.source)}
+      onConnect={(c: Connection) => c.source && c.target && onLink?.(c.target, c.source, shift.current)}
       onNodesDelete={(ns) => ns.forEach((n) => onDelete?.(n.id))}
       nodesDraggable={editable}
       nodesConnectable={editable}

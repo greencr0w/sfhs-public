@@ -98,6 +98,9 @@ function readNode(raw: unknown, i: number): NetNode {
     ...(readWard(raw.ward) ? { ward: readWard(raw.ward) } : {}),
     position: { x: num(pos.x ?? 0, `${at} x`), y: num(pos.y ?? 0, `${at} y`) },
     parentId: raw.parentId == null ? null : str(raw.parentId, `${at} parentId`),
+    ...(Array.isArray(raw.extraParentIds) && raw.extraParentIds.length
+      ? { extraParentIds: raw.extraParentIds.map((g, j) => str(g, `${at} route ${j + 2}`)) }
+      : {}),
   };
 }
 

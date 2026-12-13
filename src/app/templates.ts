@@ -8,7 +8,8 @@ import { TYPE_LABEL } from './labels';
  * scaled to the ruleset's own range (for example the MTG preset's 0 to 4).
  */
 
-type Partial2 = Partial<NetNode> & { guardKeys?: string[] };
+/** guardKeys: nodes a countermeasure guards. routeKeys: more parents (converging routes in). */
+type Partial2 = Partial<NetNode> & { guardKeys?: string[]; routeKeys?: string[] };
 type Spec = [key: string, type: NetNode['type'], parent: string, partial?: Partial2];
 
 export interface Template {
@@ -65,11 +66,14 @@ export function buildTemplate(rs: Ruleset, t: Template): Encounter {
   const ids: Record<string, string> = { entry: enc.nodes[0]!.id };
   for (const [key, type, parent, partial = {}] of t.specs) {
     if (!rs.nodeTypes.includes(type)) continue;
-    const { guardKeys, ...rest } = partial;
+    const { guardKeys, routeKeys, ...rest } = partial;
+    const main = ids[parent] ?? ids.entry!;
+    const extra = (routeKeys ?? []).map((k) => ids[k]).filter((x): x is string => !!x && x !== main);
     const r = addNode(enc, type, {
       ...rest,
       tier: scaleTier(rs, rest.tier ?? 0),
-      parentId: ids[parent] ?? ids.entry,
+      parentId: main,
+      ...(extra.length ? { extraParentIds: [...new Set(extra)] } : {}),
       guards: (guardKeys ?? []).map((k) => ids[k]).filter((x): x is string => !!x),
     });
     enc = r.encounter;
@@ -178,6 +182,26 @@ export const TEMPLATES: Template[] = [
     payload: 'The real ledger is yours: proof that Halvorsen Logistics hid 2 million credits from the audit. The client pays on delivery.',
     heatLimit: 6,
     sweepRounds: 8,
+  },
+  {
+    id: 'two-ways-in',
+    name: 'Two Ways In: Research Clinic',
+    description:
+      'Converging routes: the Lab Scheduler is shared by the staff side and the lab side. Break the hard Lab Firewall for a short cut, or take the long, easy way round through staff systems while the sysadmin sweep closes in.',
+    specs: [
+      ['wifi', 'firewall', 'entry', { name: 'Staff Wi-Fi', tier: 1 }],
+      ['portal', 'directory', 'wifi', { name: 'Staff Portal', tier: 1 }],
+      ['rota', 'data', 'portal', { name: 'Duty Rota', tier: 1, content: 'Dr Venn is on nights all week. The lab is empty after 2200.' }],
+      ['relay', 'directory', 'portal', { name: 'Maintenance Relay', tier: 2 }],
+      ['labfw', 'firewall', 'entry', { name: 'Lab Firewall', tier: 6 }],
+      ['sched', 'directory', 'relay', { name: 'Lab Scheduler', tier: 3, routeKeys: ['labfw'], content: 'One service, two ways in: staff book rooms through the portal, lab techs through the lab network.' }],
+      ['door', 'control', 'sched', { name: 'Sample Store Door', tier: 3, variant: 'door', content: 'The sample store door unlocks for one booking slot.' }],
+      ['alarm', 'alarm', 'sched', { name: 'Store Alarm', tier: 3, variant: 'silent', guardKeys: ['door'] }],
+      ['results', 'data', 'sched', { name: 'Trial Results', tier: 3, content: 'Trial 7 was stopped early. Two volunteers were moved to a private ward.' }],
+    ],
+    objectives: [['control', 'door', 'Open the sample store']],
+    payload: 'The sample store door clicks open. You have one booking slot before anyone notices.',
+    sweepRounds: 6,
   },
   {
     id: 'starship',
@@ -303,6 +327,7 @@ export function featureTags(enc: Encounter): string[] {
   if (enc.nodes.some((n) => n.password)) tags.push('Passwords');
   if (enc.nodes.some((n) => n.puzzle)) tags.push('ICE puzzles');
   if (enc.nodes.some((n) => n.ward)) tags.push('Wards');
+  if (enc.nodes.some((n) => n.extraParentIds?.length)) tags.push('Converging routes');
   if (enc.objectives?.length) tags.push('Objectives');
   if (enc.heatLimit) tags.push('Heat');
   if (enc.sweepRounds) tags.push('Sysadmin sweep');

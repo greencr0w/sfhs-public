@@ -72,6 +72,10 @@ export function Help() {
             <strong>New network</strong> starts with an Entry node. Select a node, then use the toolbar to add a child to it.
           </li>
           <li>Drag nodes to move them. Drag from a node's bottom dot to another node's top dot to change its parent.</li>
+          <li>
+            Converging routes: hold Shift while you drag (or use Routes in on the node's panel) to give a node a second parent. Players reach it once any
+            one route is open, so a hard firewall can be a short cut past a longer, easier path.
+          </li>
           <li>Each node's tier sets its DC. Click a node to edit its name, tier, password, contents and whether players can see it at the start.</li>
           <li>
             Countermeasures (Alarm, Trace, Feedback and so on) guard nodes: choose what they guard and what sets them off. Leave "guards" empty to guard the

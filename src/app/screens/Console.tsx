@@ -26,7 +26,7 @@ const ABILITY: Record<string, string> = { Str: 'Strength', Dex: 'Dexterity', Con
 
 const BLOCK_TEXT: Record<string, string> = {
   'not-discovered': 'Players have not found this node yet.',
-  'parent-locked': 'Something above this node is still locked.',
+  'parent-locked': 'Something above this node is still locked. Open any one route in to reach it.',
   puzzle: 'Solve the puzzle to get in.',
   'locked-out': 'The terminal is locked out.',
   disconnected: 'This hacker is not connected.',
@@ -147,6 +147,7 @@ export function Console({
       name: n.name,
       tier: n.tier,
       parentId: n.parentId,
+      extraParentIds: n.extraParentIds,
       position: n.position,
       dc: n.type === 'entry' ? undefined : n.dc,
       open: n.unlocked,

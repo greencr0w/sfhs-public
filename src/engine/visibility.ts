@@ -8,7 +8,7 @@ import type { PuzzleView } from './puzzle';
 import { getSetting } from './ruleset';
 import type { Ruleset, SituationModifier } from './ruleset';
 import { isCountermeasure } from './types';
-import type { Boost, ConnectionType, Countdown, Reward, Encounter, HackerState, LogEntry, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
+import type { Boost, ConnectionType, Countdown, Reward, Encounter, HackerState, LogEntry, NetNode, NodeType, Position, Puzzle, Session, ThreatState, TrapTrigger } from './types';
 
 /** GM-only facts about a node. Never present in a player's view. */
 export interface GmNodeInfo {
@@ -43,6 +43,8 @@ export interface ViewNode {
   unlocked: boolean;
   /** Parent, only if the parent is also visible. */
   parentId: string | null;
+  /** Other visible routes in (converging routes). Omitted when none. */
+  extraParentIds?: string[];
   position: Position;
   /** True if the hacker could attempt it now. */
   hackable: boolean;
@@ -191,6 +193,7 @@ export function buildView(enc: Encounter, session: Session, ruleset: Ruleset, op
         variant: n.type === 'alarm' && !gm ? null : n.variant,
         unlocked: ns.unlocked,
         parentId: n.parentId && visible.has(n.parentId) ? n.parentId : null,
+        ...extraRoutes(n, visible),
         position: { ...n.position },
         hackable: ns.discovered && attemptBlock(enc, session, n.id) === null,
         skill: n.type === 'skill' ? n.skill : null,
@@ -353,3 +356,8 @@ export function playerView(enc: Encounter, session: Session, ruleset: Ruleset, o
   return buildView(enc, session, ruleset, { gm: false, secretRolls: opts.secretRolls });
 }
 
+/** A node's other routes in that this viewer can see. */
+function extraRoutes(n: NetNode, visible: Set<string>): { extraParentIds?: string[] } {
+  const extra = (n.extraParentIds ?? []).filter((p) => p !== n.parentId && visible.has(p));
+  return extra.length ? { extraParentIds: extra } : {};
+}

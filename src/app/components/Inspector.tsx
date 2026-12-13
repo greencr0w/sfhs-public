@@ -1,6 +1,6 @@
 import { ExtrasSettings } from './ExtrasSettings';
 import { useState } from 'react';
-import { getSetting, isCountermeasure, newId, NODE_CATEGORY, objectiveLabel } from '../../engine';
+import { getNode, getSetting, isAncestor, isCountermeasure, newId, NODE_CATEGORY, objectiveLabel, parentsOf } from '../../engine';
 import { api } from '../api';
 import { useAuth } from '../session-store';
 import type { Encounter, NetNode, NodePatch, Objective, ObjectiveKind, Reward, RewardKind, Ruleset, TrapTrigger } from '../../engine';
@@ -84,6 +84,52 @@ function contentLabel(node: NetNode): string {
   }
 }
 
+/** Routes into a node: its parents. More than one makes converging routes; any one open route reaches it. */
+function RoutesIn({ node, encounter, onRoute }: { node: NetNode; encounter: Encounter; onRoute(op: 'add' | 'remove' | 'main', parentId: string): void }) {
+  const parents = parentsOf(node);
+  const name = (id: string) => getNode(encounter, id)?.name ?? '(missing)';
+  const candidates = encounter.nodes.filter((n) => n.id !== node.id && !parents.includes(n.id) && !isAncestor(encounter, node.id, n.id));
+  return (
+    <div className="field">
+      Routes in{' '}
+      <span className="hint">(any one open route reaches this node; Shift-drag on the map also adds one)</span>
+      <ul className="list routes">
+        {parents.map((p, i) => (
+          <li key={p}>
+            {name(p)} {i === 0 && parents.length > 1 && <span className="tag">MAIN</span>}
+            {parents.length > 1 && (
+              <span className="routes__actions">
+                {i > 0 && (
+                  <button className="btn" onClick={() => onRoute('main', p)} title="Make this the main parent">
+                    Make main
+                  </button>
+                )}
+                <button className="btn" onClick={() => onRoute('remove', p)} title={`Remove the route from ${name(p)}`}>
+                  Remove
+                </button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {candidates.length > 0 && (
+        <select
+          aria-label="Add a route in from"
+          value=""
+          onChange={(e) => e.target.value && onRoute('add', e.target.value)}
+        >
+          <option value="">Add a route in from...</option>
+          {candidates.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
 export function NodeInspector({
   node,
   encounter,
@@ -91,11 +137,14 @@ export function NodeInspector({
   onChange,
   onEncounterChange,
   onDelete,
+  onRoute,
 }: {
   node: NetNode;
   encounter: Encounter;
   ruleset: Ruleset;
   onChange(patch: NodePatch): void;
+  /** Converging routes: add another parent, drop one, or make one the main parent. */
+  onRoute?(op: 'add' | 'remove' | 'main', parentId: string): void;
   /** For settings kept on the network, such as this node's victory goal. */
   onEncounterChange?(patch: Partial<Encounter>): void;
   onDelete(): void;
@@ -234,6 +283,7 @@ export function NodeInspector({
               </div>
             </>
           )}
+          {!isEntry && onRoute && <RoutesIn node={node} encounter={encounter} onRoute={onRoute} />}
           <label className="check">
             <input type="checkbox" checked={node.locked} onChange={(e) => onChange({ locked: e.target.checked })} />
             Locked (needs a check to open)
@@ -351,7 +401,7 @@ export function EncounterSettings({
           </label>
         );
       })}
-      <p className="hint">Select a node to edit it. Drag from a node's bottom dot to another node's top dot to make it that node's parent.</p>
+      <p className="hint">Select a node to edit it. Drag from a node's bottom dot to another node's top dot to make it that node's parent. Hold Shift while you drag to add a second route in instead.</p>
       <ShareTemplate encounter={encounter} />
     </div>
   );

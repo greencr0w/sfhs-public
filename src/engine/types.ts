@@ -111,8 +111,13 @@ export interface NetNode {
   /** Optional: a ward (seal, glyph or veil) laid on this node by an esper power: techno-arcana. See arcana.ts. */
   ward?: Ward;
   position: Position;
-  /** Exactly one parent. Only the entry node has none. */
+  /** Main parent. Only the entry node has none. */
   parentId: string | null;
+  /**
+   * More routes in: other parents this node also hangs off (converging routes).
+   * The node is reachable once any one route is open. Omitted when empty.
+   */
+  extraParentIds?: string[];
 }
 
 export type PuzzleKind = 'portknock' | 'rotors' | 'passphrase' | 'routing' | 'firewall' | 'sweep' | 'packet' | 'ids' | 'matrix' | 'trace';

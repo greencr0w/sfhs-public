@@ -1,4 +1,4 @@
-import { childrenOf, entryNode, getNode } from './encounter';
+import { childrenOf, entryNode, getNode, parentsOf } from './encounter';
 import { rollDice } from './dice';
 import type { Rng } from './dice';
 import { getSetting, phrase } from './ruleset';
@@ -90,11 +90,15 @@ function triggerOf(rs: Ruleset, node: NetNode): TrapTrigger {
   return node.trigger ?? rs.defaultTrigger[node.type] ?? 'fail';
 }
 
-/** Ids a countermeasure guards: its list, or else its parent and the nodes beside it. */
+/** Ids a countermeasure guards: its list, or else its parent(s) and the nodes beside it. */
 export function guardedIds(enc: Encounter, trap: NetNode): string[] {
   if (trap.guards.length) return trap.guards;
-  if (!trap.parentId) return [];
-  return [trap.parentId, ...childrenOf(enc, trap.parentId).filter((n) => n.id !== trap.id).map((n) => n.id)];
+  const out = new Set<string>();
+  for (const p of parentsOf(trap)) {
+    out.add(p);
+    for (const n of childrenOf(enc, p)) if (n.id !== trap.id) out.add(n.id);
+  }
+  return [...out];
 }
 
 function isLive(session: Session, trap: NetNode): boolean {
@@ -232,16 +236,23 @@ function logDiscovered(s: Session, rs: Ruleset, nodes: NetNode[]) {
   for (const d of nodes) pushLog(s, 'info', 'discovered', rs.messages.discovered(d), { nodeId: d.id });
 }
 
-/** True if every ancestor of the node is really open, so the hacker can reach it. */
+/**
+ * True if some route from Entry to the node is really open, so the hacker can
+ * reach it. With one parent that means every ancestor is open; where routes
+ * converge, any one open route will do.
+ */
 export function pathOpen(enc: Encounter, session: Session, nodeId: string): boolean {
-  let cur = getNode(enc, nodeId)?.parentId ?? null;
-  const seen = new Set<string>();
-  while (cur && !seen.has(cur)) {
-    seen.add(cur);
-    if (!isOpen(session, cur)) return false;
-    cur = getNode(enc, cur)?.parentId ?? null;
-  }
-  return true;
+  const memo = new Map<string, boolean>();
+  const reach = (id: string): boolean => {
+    const known = memo.get(id);
+    if (known !== undefined) return known;
+    memo.set(id, false); // guards against loops in a broken file
+    const parents = parentsOf(getNode(enc, id));
+    const ok = !parents.length || parents.some((p) => isOpen(session, p) && reach(p));
+    memo.set(id, ok);
+    return ok;
+  };
+  return reach(nodeId);
 }
 
 /** A Security Daemon is active while any armed daemon is not hacked. */
@@ -1585,7 +1596,7 @@ export function reconcileSession(enc: Encounter, session: Session, rs?: Ruleset)
   s.copied = s.copied.filter((id) => ids.has(id));
   for (const n of enc.nodes) {
     if (!s.nodes[n.id]) {
-      const parentOpen = n.parentId ? isOpen(s, n.parentId) && nodeState(s, n.parentId).discovered : true;
+      const parentOpen = n.parentId ? parentsOf(n).some((p) => isOpen(s, p) && nodeState(s, p).discovered) : true;
       s.nodes[n.id] = {
         discovered: n.type === 'entry' || (!concealed(n) && canBeFound(n, s) && (n.visibleAtStart || parentOpen)),
         unlocked: n.type === 'entry' || !n.locked,
@@ -1899,7 +1910,7 @@ export function scout(enc: Encounter, session: Session, rs: Ruleset, check: Chec
 /** Nodes "reveal" intel can find: not concealed, not members-only, with a parent already known. */
 export function revealCandidates(enc: Encounter, session: Session): NetNode[] {
   return enc.nodes.filter(
-    (n) => !nodeState(session, n.id).discovered && !concealed(n) && !n.membersOnly && !!n.parentId && nodeState(session, n.parentId).discovered,
+    (n) => !nodeState(session, n.id).discovered && !concealed(n) && !n.membersOnly && parentsOf(n).some((p) => nodeState(session, p).discovered),
   );
 }
 
@@ -2070,16 +2081,28 @@ export function rivalTarget(enc: Encounter): NetNode | undefined {
   return n && n.type !== 'entry' ? n : undefined;
 }
 
-/** Entry to target, following parents. */
+/** Entry to target by the fewest nodes. Where routes converge, ties go to the main parent. */
 export function rivalPath(enc: Encounter): string[] | null {
   const target = rivalTarget(enc);
   if (!target) return null;
-  const path: string[] = [];
-  for (let n: NetNode | undefined = target; n; n = n.parentId ? getNode(enc, n.parentId) : undefined) {
-    path.unshift(n.id);
-    if (path.length > enc.nodes.length) return null;
+  // Breadth-first upward from the target; the first parent-less node found is Entry.
+  const next = new Map<string, string | null>([[target.id, null]]);
+  const queue = [target.id];
+  while (queue.length) {
+    const id = queue.shift()!;
+    const parents = parentsOf(getNode(enc, id));
+    if (!parents.length) {
+      const path: string[] = [];
+      for (let cur: string | null = id; cur; cur = next.get(cur) ?? null) path.push(cur);
+      return path;
+    }
+    for (const p of parents) {
+      if (next.has(p)) continue;
+      next.set(p, id);
+      queue.push(p);
+    }
   }
-  return path;
+  return null;
 }
 
 export function rivalDc(enc: Encounter, session: Session): number {
