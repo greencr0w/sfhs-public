@@ -834,3 +834,8 @@ body.reduce-motion .victory::before { animation: none; opacity: 0.4; }
 .templates__text { flex: 1 1 22rem; }
 .templates__tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem; }
 .feature-tag { font-family: var(--plain); font-size: 0.72rem; padding: 0.05rem 0.45rem; border: 1px solid var(--line-2); color: var(--green-dim); background: var(--green-faint); letter-spacing: 0.04em; }
+
+/* Converging routes: the Routes in list on a node's panel. */
+.routes li { padding: 0.3rem 0; }
+.routes__actions { display: flex; gap: 0.3rem; }
+.routes__actions .btn { padding: 0.15rem 0.45rem; font-size: 0.75rem; }

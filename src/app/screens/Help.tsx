@@ -72,6 +72,17 @@ export function Help() {
             <strong>New network</strong> starts with an Entry node. Select a node, then use the toolbar to add a child to it.
           </li>
           <li>Drag nodes to move them. Drag from a node's bottom dot to another node's top dot to change its parent.</li>
+          <li>
+            Converging routes: hold Shift while you drag (or use Routes in on the node's panel) to give a node a second parent. Players reach it once any
+            one route is open, so a hard firewall can be a short cut past a longer, easier path.
+          </li>
+          <li>
+            More network logic on each node's panel: <strong>Needs these open first</strong> (a node that takes two keys); a route can be marked{' '}
+            <strong>Secret</strong> (a back door that only counts once Reveal, Search or the GM finds it); a Lockout can freeze{' '}
+            <strong>only its own section</strong>; a Control can <strong>open, switch off, reveal or lock</strong> other nodes when operated; and the
+            same password on several nodes is a shared password (players get the ones that worked as buttons to try elsewhere). Under Heat and sysadmin
+            sweep, <strong>Re-secure on alert</strong> has the sysadmin lock the last node the hackers opened.
+          </li>
           <li>Each node's tier sets its DC. Click a node to edit its name, tier, password, contents and whether players can see it at the start.</li>
           <li>
             Countermeasures (Alarm, Trace, Feedback and so on) guard nodes: choose what they guard and what sets them off. Leave "guards" empty to guard the

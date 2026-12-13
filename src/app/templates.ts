@@ -1,5 +1,5 @@
 import { addNode, createEncounter } from '../engine';
-import type { Encounter, NetNode, Objective, Ruleset } from '../engine';
+import type { ControlEffect, Encounter, NetNode, Objective, Ruleset } from '../engine';
 import { TYPE_LABEL } from './labels';
 
 /**
@@ -8,7 +8,17 @@ import { TYPE_LABEL } from './labels';
  * scaled to the ruleset's own range (for example the MTG preset's 0 to 4).
  */
 
-type Partial2 = Partial<NetNode> & { guardKeys?: string[] };
+/** guardKeys: nodes a countermeasure guards. routeKeys: more parents (converging routes in). */
+type Partial2 = Partial<NetNode> & {
+  guardKeys?: string[];
+  routeKeys?: string[];
+  /** Extra routes in that are secret back doors. */
+  secretRouteKeys?: string[];
+  /** Nodes that must be open first (two keys). */
+  requireKeys?: string[];
+  /** Control effects: [kind, node key]. */
+  effectKeys?: [ControlEffect['kind'], string][];
+};
 type Spec = [key: string, type: NetNode['type'], parent: string, partial?: Partial2];
 
 export interface Template {
@@ -26,6 +36,7 @@ export interface Template {
   requireJackOut?: boolean;
   heatLimit?: number;
   sweepRounds?: number;
+  resecure?: boolean;
   /** Table extras (timing bar, planning, complications). The rival's target is a spec key. */
   extras?: Pick<Encounter, 'timingBar' | 'planning' | 'complications'> & { rival?: { name: string; bonus: number; targetKey?: string } };
 }
@@ -63,17 +74,32 @@ export function scaleTier(rs: Ruleset, tier: number): number {
 export function buildTemplate(rs: Ruleset, t: Template): Encounter {
   let enc = createEncounter(rs, t.name);
   const ids: Record<string, string> = { entry: enc.nodes[0]!.id };
-  for (const [key, type, parent, partial = {}] of t.specs) {
+  for (const [k0, type, parent, partial = {}] of t.specs) {
     if (!rs.nodeTypes.includes(type)) continue;
-    const { guardKeys, ...rest } = partial;
+    const { guardKeys, routeKeys, secretRouteKeys, requireKeys, effectKeys, ...rest } = partial;
+    const main = ids[parent] ?? ids.entry!;
+    const key = (k: string) => ids[k];
+    const extra = [...(routeKeys ?? []), ...(secretRouteKeys ?? [])].map(key).filter((x): x is string => !!x && x !== main);
+    const secret = (secretRouteKeys ?? []).map(key).filter((x): x is string => !!x && extra.includes(x));
     const r = addNode(enc, type, {
       ...rest,
       tier: scaleTier(rs, rest.tier ?? 0),
-      parentId: ids[parent] ?? ids.entry,
+      parentId: main,
+      ...(extra.length ? { extraParentIds: [...new Set(extra)] } : {}),
+      ...(secret.length ? { hiddenRoutes: secret } : {}),
       guards: (guardKeys ?? []).map((k) => ids[k]).filter((x): x is string => !!x),
     });
     enc = r.encounter;
-    ids[key] = r.node.id;
+    ids[k0] = r.node.id;
+  }
+  // Keys to nodes that come later in the list (requires, effects) are filled in once every node exists.
+  for (const [k0, , , partial = {}] of t.specs) {
+    const id = ids[k0];
+    if (!id) continue;
+    const requires = (partial.requireKeys ?? []).map((k) => ids[k]).filter((x): x is string => !!x);
+    const effects = (partial.effectKeys ?? []).flatMap(([kind, k]) => (ids[k] ? [{ kind, nodeId: ids[k]! }] : []));
+    if (requires.length || effects.length)
+      enc = { ...enc, nodes: enc.nodes.map((n) => (n.id === id ? { ...n, ...(requires.length ? { requires } : {}), ...(effects.length ? { effects } : {}) } : n)) };
   }
   enc = layoutTree(enc);
   return {
@@ -99,6 +125,7 @@ export function buildTemplate(rs: Ruleset, t: Template): Encounter {
     ...(t.requireJackOut ? { requireJackOut: true } : {}),
     ...(t.heatLimit ? { heatLimit: t.heatLimit } : {}),
     ...(t.sweepRounds ? { sweepRounds: t.sweepRounds } : {}),
+    ...(t.resecure ? { resecure: true } : {}),
     ...(t.extras?.timingBar ? { timingBar: true } : {}),
     ...(t.extras?.planning ? { planning: { ...t.extras.planning } } : {}),
     ...(t.extras?.complications ? { complications: { ...t.extras.complications } } : {}),
@@ -178,6 +205,31 @@ export const TEMPLATES: Template[] = [
     payload: 'The real ledger is yours: proof that Halvorsen Logistics hid 2 million credits from the audit. The client pays on delivery.',
     heatLimit: 6,
     sweepRounds: 8,
+  },
+  {
+    id: 'two-ways-in',
+    name: 'Two Ways In: Research Clinic',
+    description:
+      'Network logic showcase. The Lab Scheduler is shared by the staff side and the lab side: break the hard Lab Firewall for a short cut, or go the long way round while the sweep closes in. The store door needs two keys, a maintenance panel switches off the alarm, a shared password and a secret back door wait to be found, and on alert the sysadmin re-secures the last node you opened.',
+    specs: [
+      ['wifi', 'firewall', 'entry', { name: 'Staff Wi-Fi', tier: 1 }],
+      ['portal', 'directory', 'wifi', { name: 'Staff Portal', tier: 1 }],
+      ['rota', 'data', 'portal', { name: 'Duty Rota', tier: 1, content: 'Dr Venn is on nights all week. The lab is empty after 2200.\nVenn uses the same password for everything: nightjar' }],
+      ['relay', 'directory', 'portal', { name: 'Maintenance Relay', tier: 2 }],
+      ['labfw', 'firewall', 'entry', { name: 'Lab Firewall', tier: 6 }],
+      ['sched', 'directory', 'relay', { name: 'Lab Scheduler', tier: 3, routeKeys: ['labfw'], content: 'One service, two ways in: staff book rooms through the portal, lab techs through the lab network.' }],
+      ['panel', 'control', 'relay', { name: 'Maintenance Panel', tier: 2, variant: 'generic', content: 'Facilities override accepted.', effectKeys: [['disarm', 'alarm']] }],
+      ['badge', 'data', 'sched', { name: "Dr Venn's Badge Token", tier: 3, password: 'nightjar', content: 'A cloned badge token for the sample store.' }],
+      ['cams', 'control', 'sched', { name: 'Store Camera', tier: 3, variant: 'camera', content: 'The store camera loops an empty corridor.' }],
+      ['door', 'control', 'sched', { name: 'Sample Store Door', tier: 3, variant: 'door', requireKeys: ['badge', 'cams'], content: 'The sample store door unlocks for one booking slot.' }],
+      ['alarm', 'alarm', 'sched', { name: 'Store Alarm', tier: 3, variant: 'silent', guardKeys: ['door'] }],
+      ['lock', 'lockout', 'sched', { name: 'Scheduler Lockout', tier: 3, lockoutScope: 'section' }],
+      ['results', 'data', 'sched', { name: 'Trial Results', tier: 3, password: 'nightjar', secretRouteKeys: ['rota'], content: 'Trial 7 was stopped early. Two volunteers were moved to a private ward.' }],
+    ],
+    objectives: [['control', 'door', 'Open the sample store']],
+    payload: 'The sample store door clicks open. You have one booking slot before anyone notices.',
+    sweepRounds: 6,
+    resecure: true,
   },
   {
     id: 'starship',
@@ -303,6 +355,11 @@ export function featureTags(enc: Encounter): string[] {
   if (enc.nodes.some((n) => n.password)) tags.push('Passwords');
   if (enc.nodes.some((n) => n.puzzle)) tags.push('ICE puzzles');
   if (enc.nodes.some((n) => n.ward)) tags.push('Wards');
+  if (enc.nodes.some((n) => n.extraParentIds?.length)) tags.push('Converging routes');
+  if (enc.nodes.some((n) => n.hiddenRoutes?.length)) tags.push('Secret routes');
+  if (enc.nodes.some((n) => n.requires?.length)) tags.push('Two keys');
+  if (enc.nodes.some((n) => n.effects?.length)) tags.push('Control effects');
+  if (enc.resecure) tags.push('Re-securing');
   if (enc.objectives?.length) tags.push('Objectives');
   if (enc.heatLimit) tags.push('Heat');
   if (enc.sweepRounds) tags.push('Sysadmin sweep');

@@ -160,9 +160,12 @@ function allNumbersFinite(v: unknown, path = 'session'): string | null {
 
 /** Every rule a player's copy and the session must keep. Returns a problem, or null. */
 function problems(enc: Encounter, s: Session, secretRolls: boolean): string | null {
-  const view = buildView(enc, s, eg, { gm: false, secretRolls });
+  const { knownPasswords, ...view } = buildView(enc, s, eg, { gm: false, secretRolls });
   const json = JSON.stringify(view);
   if (json.includes('PASSWORD')) return 'a password reached the player';
+  // Known passwords are ones the players typed and had accepted: each must be a real password on some node.
+  for (const k of knownPasswords ?? [])
+    if (!enc.nodes.some((n) => n.password?.trim().toLowerCase() === k.toLowerCase())) return `known password "${k}" was never accepted`;
   if (json.includes('PUZZLEWORD')) return 'a passphrase reached the player';
   for (const n of enc.nodes) {
     if (!n.ward) continue;

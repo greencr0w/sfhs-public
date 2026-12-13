@@ -111,8 +111,29 @@ export interface NetNode {
   /** Optional: a ward (seal, glyph or veil) laid on this node by an esper power: techno-arcana. See arcana.ts. */
   ward?: Ward;
   position: Position;
-  /** Exactly one parent. Only the entry node has none. */
+  /** Main parent. Only the entry node has none. */
   parentId: string | null;
+  /**
+   * More routes in: other parents this node also hangs off (converging routes).
+   * The node is reachable once any one route is open. Omitted when empty.
+   */
+  extraParentIds?: string[];
+  /** Secret back doors: extra routes (ids from extraParentIds) that don't count, and aren't shown, until found. */
+  hiddenRoutes?: string[];
+  /** Needs every listed node really open before it can be attempted (two keys). Missing or empty: no gate. */
+  requires?: string[];
+  /** Lockout only: 'section' freezes only the part of the network this lockout sits in. Unset: the whole terminal. */
+  lockoutScope?: 'section';
+  /** Control only: what operating it does to other nodes. */
+  effects?: ControlEffect[];
+}
+
+export const CONTROL_EFFECT_KINDS = ['open', 'disarm', 'reveal', 'lock'] as const;
+export type ControlEffectKind = (typeof CONTROL_EFFECT_KINDS)[number];
+/** open: opens the node with no check. disarm: switches a countermeasure off. reveal: shows the node and any secret routes into it. lock: locks it again. */
+export interface ControlEffect {
+  kind: ControlEffectKind;
+  nodeId: string;
 }
 
 export type PuzzleKind = 'portknock' | 'rotors' | 'passphrase' | 'routing' | 'firewall' | 'sweep' | 'packet' | 'ids' | 'matrix' | 'trace';
@@ -257,6 +278,8 @@ export interface Encounter {
   sweepRounds?: number;
   /** DC to distract the admin (Deception or Persuasion). Rises by 1 after each success. */
   sweepDc?: number;
+  /** Re-securing: when the network goes on alert, the sysadmin locks the last node the hackers opened. */
+  resecure?: boolean;
   /** Timing bar on hack checks: stop it in the sweet spot for advantage. Off unless set. */
   timingBar?: boolean;
   /** Heist planning before the run. Off unless set. */
@@ -462,6 +485,12 @@ export interface Session {
   /** An edge (or a snag) waiting for the next hack check, from a complication. */
   nextCheck?: Boost | null;
   rival?: RivalState | null;
+  /** Secret routes found so far, as "parentId>childId". */
+  routesFound?: string[];
+  /** Nodes in the order they were opened (latest last), for re-securing. */
+  openOrder?: string[];
+  /** Passwords the hackers have used successfully, to try on other nodes. */
+  knownPasswords?: string[];
 }
 
 /** The sysadmin's sweep: counts down from the start of the run; distractions buy time. */

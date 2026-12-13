@@ -1,9 +1,9 @@
 import { ExtrasSettings } from './ExtrasSettings';
 import { useState } from 'react';
-import { getSetting, isCountermeasure, newId, NODE_CATEGORY, objectiveLabel } from '../../engine';
+import { CONTROL_EFFECT_KINDS, getNode, getSetting, isAncestor, isCountermeasure, newId, NODE_CATEGORY, objectiveLabel, parentsOf } from '../../engine';
 import { api } from '../api';
 import { useAuth } from '../session-store';
-import type { Encounter, NetNode, NodePatch, Objective, ObjectiveKind, Reward, RewardKind, Ruleset, TrapTrigger } from '../../engine';
+import type { ControlEffect, ControlEffectKind, Encounter, NetNode, NodePatch, Objective, ObjectiveKind, Reward, RewardKind, Ruleset, TrapTrigger } from '../../engine';
 import { Icon, iconFor } from '../icons';
 import { TYPE_LABEL } from '../labels';
 import { PuzzleEditor } from './PuzzleEditor';
@@ -84,6 +84,131 @@ function contentLabel(node: NetNode): string {
   }
 }
 
+/** Two keys: nodes that must be open before this one can be tried. */
+function RequiresField({ node, encounter, onChange }: { node: NetNode; encounter: Encounter; onChange(patch: NodePatch): void }) {
+  const cur = node.requires ?? [];
+  const options = encounter.nodes.filter((n) => n.id !== node.id && n.type !== 'entry' && !isCountermeasure(n.type));
+  return (
+    <details className="field" open={cur.length > 0}>
+      <summary>
+        Needs these open first <span className="hint">({cur.length ? `${cur.length} ticked` : 'none'}; for a node that takes two keys)</span>
+      </summary>
+      <div className="guards">
+        {options.map((o) => (
+          <label key={o.id} className="check">
+            <input
+              type="checkbox"
+              checked={cur.includes(o.id)}
+              onChange={(e) => {
+                const next = e.target.checked ? [...cur, o.id] : cur.filter((g) => g !== o.id);
+                onChange({ requires: next.length ? next : undefined });
+              }}
+            />
+            {o.name}
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+const EFFECT_LABEL: Record<ControlEffectKind, string> = { open: 'Opens', disarm: 'Switches off', reveal: 'Reveals', lock: 'Locks' };
+
+/** What operating a control does to other nodes. */
+function EffectsField({ node, encounter, onChange }: { node: NetNode; encounter: Encounter; onChange(patch: NodePatch): void }) {
+  const list = node.effects ?? [];
+  const targets = encounter.nodes.filter((n) => n.id !== node.id && n.type !== 'entry');
+  const set = (next: ControlEffect[]) => onChange({ effects: next.length ? next : undefined });
+  return (
+    <div className="field">
+      Effects on other nodes <span className="hint">(when operated, as well as its own text)</span>
+      <ul className="list routes">
+        {list.map((e, i) => (
+          <li key={i}>
+            <select aria-label="Effect" value={e.kind} onChange={(ev) => set(list.map((x, j) => (j === i ? { ...x, kind: ev.target.value as ControlEffectKind } : x)))}>
+              {CONTROL_EFFECT_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {EFFECT_LABEL[k]}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Target node" value={e.nodeId} onChange={(ev) => set(list.map((x, j) => (j === i ? { ...x, nodeId: ev.target.value } : x)))}>
+              {targets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <button className="btn" onClick={() => set(list.filter((_, j) => j !== i))}>
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      {targets.length > 0 && (
+        <button className="btn" onClick={() => set([...list, { kind: 'open', nodeId: targets[0]!.id }])}>
+          Add an effect
+        </button>
+      )}
+      <span className="hint">Opens: no check. Switches off: a countermeasure. Reveals: shows a node and any secret route into it. Locks: closes it again.</span>
+    </div>
+  );
+}
+
+export type RouteOp = 'add' | 'remove' | 'main' | 'secret' | 'unsecret';
+
+/** Routes into a node: its parents. More than one makes converging routes; any one open route reaches it. */
+function RoutesIn({ node, encounter, onRoute }: { node: NetNode; encounter: Encounter; onRoute(op: RouteOp, parentId: string): void }) {
+  const parents = parentsOf(node);
+  const name = (id: string) => getNode(encounter, id)?.name ?? '(missing)';
+  const candidates = encounter.nodes.filter((n) => n.id !== node.id && !parents.includes(n.id) && !isAncestor(encounter, node.id, n.id));
+  return (
+    <div className="field">
+      Routes in{' '}
+      <span className="hint">(any one open route reaches this node; Shift-drag on the map also adds one)</span>
+      <ul className="list routes">
+        {parents.map((p, i) => (
+          <li key={p}>
+            {name(p)} {i === 0 && parents.length > 1 && <span className="tag">MAIN</span>}
+            {parents.length > 1 && (
+              <span className="routes__actions">
+                {i > 0 && (
+                  <label className="check" title="A secret back door: it doesn't count, and players don't see it, until Reveal, Search or the GM finds it">
+                    <input type="checkbox" checked={!!node.hiddenRoutes?.includes(p)} onChange={(e) => onRoute(e.target.checked ? 'secret' : 'unsecret', p)} />
+                    Secret
+                  </label>
+                )}
+                {i > 0 && (
+                  <button className="btn" onClick={() => onRoute('main', p)} title="Make this the main parent">
+                    Make main
+                  </button>
+                )}
+                <button className="btn" onClick={() => onRoute('remove', p)} title={`Remove the route from ${name(p)}`}>
+                  Remove
+                </button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {candidates.length > 0 && (
+        <select
+          aria-label="Add a route in from"
+          value=""
+          onChange={(e) => e.target.value && onRoute('add', e.target.value)}
+        >
+          <option value="">Add a route in from...</option>
+          {candidates.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
 export function NodeInspector({
   node,
   encounter,
@@ -91,11 +216,14 @@ export function NodeInspector({
   onChange,
   onEncounterChange,
   onDelete,
+  onRoute,
 }: {
   node: NetNode;
   encounter: Encounter;
   ruleset: Ruleset;
   onChange(patch: NodePatch): void;
+  /** Converging routes: add another parent, drop one, or make one the main parent. */
+  onRoute?(op: RouteOp, parentId: string): void;
   /** For settings kept on the network, such as this node's victory goal. */
   onEncounterChange?(patch: Partial<Encounter>): void;
   onDelete(): void;
@@ -107,6 +235,8 @@ export function NodeInspector({
   const others = encounter.nodes.filter((n) => n.id !== node.id && !isCountermeasure(n.type));
   const skillIcon = (id: string) => ruleset.skills.find((s) => s.id === id)?.icon ?? ruleset.tools.find((t) => t.id === id)?.icon;
   const threat = node.type === 'threat' ? ruleset.threatStats(node.tier) : null;
+  const pw = node.password?.trim().toLowerCase();
+  const sharedWith = pw ? encounter.nodes.filter((n) => n.id !== node.id && n.password?.trim().toLowerCase() === pw).map((n) => n.name) : [];
 
   return (
     <div className="inspector">
@@ -234,6 +364,15 @@ export function NodeInspector({
               </div>
             </>
           )}
+          {!isEntry && onRoute && <RoutesIn node={node} encounter={encounter} onRoute={onRoute} />}
+          {!isEntry && !cm && <RequiresField node={node} encounter={encounter} onChange={onChange} />}
+          {node.type === 'lockout' && (
+            <label className="check">
+              <input type="checkbox" checked={node.lockoutScope === 'section'} onChange={(e) => onChange({ lockoutScope: e.target.checked ? 'section' : undefined })} />
+              Only freezes its own section (the nodes below its parent), not the whole terminal
+            </label>
+          )}
+          {node.type === 'control' && <EffectsField node={node} encounter={encounter} onChange={onChange} />}
           <label className="check">
             <input type="checkbox" checked={node.locked} onChange={(e) => onChange({ locked: e.target.checked })} />
             Locked (needs a check to open)
@@ -254,6 +393,7 @@ export function NodeInspector({
             <label className="field">
               Password <span className="hint">(optional; opens it without a check)</span>
               <input value={node.password ?? ''} autoComplete="off" onChange={(e) => onChange({ password: e.target.value || null })} />
+              {sharedWith.length > 0 && <span className="hint">Shared password: also opens {sharedWith.join(', ')}. Players who find it can try it on each.</span>}
             </label>
           )}
           {node.type !== 'threat' && node.type !== 'entry' && <WardEditor ward={node.ward} ruleset={ruleset} onChange={(ward) => onChange({ ward })} />}
@@ -351,7 +491,7 @@ export function EncounterSettings({
           </label>
         );
       })}
-      <p className="hint">Select a node to edit it. Drag from a node's bottom dot to another node's top dot to make it that node's parent.</p>
+      <p className="hint">Select a node to edit it. Drag from a node's bottom dot to another node's top dot to make it that node's parent. Hold Shift while you drag to add a second route in instead.</p>
       <ShareTemplate encounter={encounter} />
     </div>
   );
@@ -516,6 +656,12 @@ function PressureSettings({ encounter, onChange }: { encounter: Encounter; onCha
           DC to distract the admin
           <input type="number" min={1} max={40} value={encounter.sweepDc ?? 12} onChange={(e) => onChange({ sweepDc: num(e.target.value, 40) })} />
           <span className="hint">Goes up by 1 after each successful distraction.</span>
+        </label>
+      )}
+      {!!(encounter.heatLimit || encounter.sweepRounds) && (
+        <label className="check">
+          <input type="checkbox" checked={!!encounter.resecure} onChange={(e) => onChange({ resecure: e.target.checked || undefined })} />
+          Re-secure on alert: the sysadmin locks the last node the hackers opened (preferring one with nodes behind it), closing that route
         </label>
       )}
     </details>
